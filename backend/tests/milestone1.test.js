@@ -666,3 +666,196 @@ test("11. Month Deletion with Cascading Daily Records", async () => {
 	);
 	assert.strictEqual(Number(checkMonthAfter.rows[0].count), 0);
 });
+
+test("12. Guest Summary Validation (Duplicate dates, malformed formats, impossible calendar dates, month mismatch, and full valid month)", async () => {
+	const baseOpeningStock = { rice: 50, dal: 20, oil: 500, salt: 5 };
+
+	// 12.1 Reject duplicate dates
+	const duplicateDateRes = await fetch(`${baseUrl}/api/billing/guest-summary`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			month: 10,
+			year: 2026,
+			opening_stock: baseOpeningStock,
+			daily_records: [
+				{
+					date: "2026-10-01",
+					status: "WORKING",
+					pregnant_mothers: 2,
+					lactating_mothers: 2,
+					boys_6m_3y: 5,
+					girls_6m_3y: 5,
+					boys_3y_6y: 5,
+					girls_3y_6y: 5,
+				},
+				{
+					date: "2026-10-01", // Duplicate
+					status: "WORKING",
+					pregnant_mothers: 2,
+					lactating_mothers: 2,
+					boys_6m_3y: 5,
+					girls_6m_3y: 5,
+					boys_3y_6y: 5,
+					girls_3y_6y: 5,
+				},
+			],
+		}),
+	});
+	assert.strictEqual(duplicateDateRes.status, 400);
+	const dupData = await duplicateDateRes.json();
+	assert.strictEqual(dupData.status, "error");
+	assert.match(dupData.message, /duplicate date 2026-10-01/i);
+
+	// 12.2 Reject malformed date strings
+	const malformedDates = ["2026/10/01", "2026-10-1", "not-a-date", "2026-10-01T00:00:00Z"];
+	for (const badDate of malformedDates) {
+		const badFormatRes = await fetch(`${baseUrl}/api/billing/guest-summary`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				month: 10,
+				year: 2026,
+				opening_stock: baseOpeningStock,
+				daily_records: [
+					{
+						date: badDate,
+						status: "WORKING",
+						pregnant_mothers: 2,
+						lactating_mothers: 2,
+						boys_6m_3y: 5,
+						girls_6m_3y: 5,
+						boys_3y_6y: 5,
+						girls_3y_6y: 5,
+					},
+				],
+			}),
+		});
+		assert.strictEqual(badFormatRes.status, 400);
+		const badFormatData = await badFormatRes.json();
+		assert.strictEqual(badFormatData.status, "error");
+		assert.match(badFormatData.message, /invalid date format/i);
+	}
+
+	// 12.3 Reject impossible calendar dates (February 30, April 31, non-leap Feb 29)
+	const impossibleDates = [
+		{ month: 2, year: 2026, date: "2026-02-30" },
+		{ month: 2, year: 2026, date: "2026-02-29" },
+		{ month: 4, year: 2026, date: "2026-04-31" },
+		{ month: 6, year: 2026, date: "2026-06-31" },
+	];
+	for (const { month, year, date } of impossibleDates) {
+		const impossibleRes = await fetch(`${baseUrl}/api/billing/guest-summary`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				month,
+				year,
+				opening_stock: baseOpeningStock,
+				daily_records: [
+					{
+						date,
+						status: "WORKING",
+						pregnant_mothers: 2,
+						lactating_mothers: 2,
+						boys_6m_3y: 5,
+						girls_6m_3y: 5,
+						boys_3y_6y: 5,
+						girls_3y_6y: 5,
+					},
+				],
+			}),
+		});
+		assert.strictEqual(impossibleRes.status, 400);
+		const impossibleData = await impossibleRes.json();
+		assert.strictEqual(impossibleData.status, "error");
+		assert.match(impossibleData.message, /impossible calendar date/i);
+	}
+
+	// 12.4 Reject dates outside the selected month or year
+	const outsideDates = [
+		{ month: 10, year: 2026, date: "2026-11-01" },
+		{ month: 10, year: 2026, date: "2025-10-01" },
+	];
+	for (const { month, year, date } of outsideDates) {
+		const outsideRes = await fetch(`${baseUrl}/api/billing/guest-summary`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				month,
+				year,
+				opening_stock: baseOpeningStock,
+				daily_records: [
+					{
+						date,
+						status: "WORKING",
+						pregnant_mothers: 2,
+						lactating_mothers: 2,
+						boys_6m_3y: 5,
+						girls_6m_3y: 5,
+						boys_3y_6y: 5,
+						girls_3y_6y: 5,
+					},
+				],
+			}),
+		});
+		assert.strictEqual(outsideRes.status, 400);
+		const outsideData = await outsideRes.json();
+		assert.strictEqual(outsideData.status, "error");
+		assert.match(outsideData.message, /does not belong to month/i);
+	}
+
+	// 12.5 Accept valid complete monthly payload (October 2026: 31 days)
+	const fullMonthRecords = [];
+	for (let day = 1; day <= 31; day++) {
+		const dayStr = String(day).padStart(2, "0");
+		const dateStr = `2026-10-${dayStr}`;
+		// Day of week: 2026-10-04, 11, 18, 25 are Sundays
+		const isSunday = [4, 11, 18, 25].includes(day);
+		fullMonthRecords.push({
+			date: dateStr,
+			status: isSunday ? "HOLIDAY" : "WORKING",
+			pregnant_mothers: isSunday ? 0 : 2,
+			lactating_mothers: isSunday ? 0 : 2,
+			boys_6m_3y: isSunday ? 0 : 7,
+			girls_6m_3y: isSunday ? 0 : 4,
+			boys_3y_6y: isSunday ? 0 : 2,
+			girls_3y_6y: isSunday ? 0 : 3,
+			rice_received: 0,
+			dal_received: 0,
+			oil_received: 0,
+			salt_received: 0,
+		});
+	}
+
+	const validFullRes = await fetch(`${baseUrl}/api/billing/guest-summary`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			month: 10,
+			year: 2026,
+			opening_stock: { rice: 50, dal: 20, oil: 500, salt: 5 },
+			daily_records: fullMonthRecords,
+		}),
+	});
+	assert.strictEqual(validFullRes.status, 200);
+	const validFullData = await validFullRes.json();
+	assert.strictEqual(validFullData.status, "ok");
+	assert.strictEqual(validFullData.dailyRecordCount, 31);
+	assert.ok(validFullData.form1);
+	assert.ok(validFullData.form2);
+	assert.strictEqual(typeof validFullData.form1.rice.used, "number");
+	assert.ok(validFullData.form1.rice.used > 0);
+	assert.strictEqual(typeof validFullData.form2.total, "number");
+	assert.ok(validFullData.form2.total > 0);
+
+	// Verify statelessness - confirm zero DB records inserted
+	const dbMonthsCount = await pool.query(
+		"SELECT COUNT(*) FROM months WHERE user_id IS NULL",
+	);
+	assert.strictEqual(Number(dbMonthsCount.rows[0].count), 0);
+	const dbDailyCount = await pool.query(
+		"SELECT COUNT(*) FROM daily_records dr JOIN months m ON dr.month_id = m.id WHERE m.user_id IS NULL",
+	);
+	assert.strictEqual(Number(dbDailyCount.rows[0].count), 0);
+});

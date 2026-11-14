@@ -118,7 +118,9 @@ router.post("/guest-summary", async (req, res) => {
 	}
 
 	const daysInMonth = new Date(y, m, 0).getDate();
+	const seenDates = new Set();
 	const sanitizedRecords = [];
+	const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 	for (let i = 0; i < dailyRecordsList.length; i++) {
 		const rec = dailyRecordsList[i];
@@ -129,13 +131,35 @@ router.post("/guest-summary", async (req, res) => {
 			});
 		}
 
+		if (!DATE_REGEX.test(rec.date)) {
+			return res.status(400).json({
+				status: "error",
+				message: `Record ${i + 1}: Invalid date format for "${rec.date}". Expected YYYY-MM-DD`,
+			});
+		}
+
 		const [ry, rm, rd] = rec.date.split("-").map(Number);
-		if (ry !== y || rm !== m || rd < 1 || rd > daysInMonth) {
+		if (ry !== y || rm !== m) {
 			return res.status(400).json({
 				status: "error",
 				message: `Record ${i + 1}: Date ${rec.date} does not belong to month ${m}/${y}`,
 			});
 		}
+
+		if (rd < 1 || rd > daysInMonth) {
+			return res.status(400).json({
+				status: "error",
+				message: `Record ${i + 1}: Impossible calendar date ${rec.date} for month ${m}/${y}`,
+			});
+		}
+
+		if (seenDates.has(rec.date)) {
+			return res.status(400).json({
+				status: "error",
+				message: `Record ${i + 1}: Duplicate date ${rec.date} found in daily_records`,
+			});
+		}
+		seenDates.add(rec.date);
 
 		if (!rec.status || !["WORKING", "HOLIDAY"].includes(rec.status)) {
 			return res.status(400).json({
