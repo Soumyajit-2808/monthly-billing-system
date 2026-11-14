@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { holidaysApi } from '../../api/holidays.api';
 import { monthsApi } from '../../api/months.api';
 import { billingApi } from '../../api/billing.api';
-import { createInitialDailyRecords, getDaysInMonth } from '../../utils/calendar';
+import { createInitialDailyRecords, getDaysInMonth, MONTH_NAMES } from '../../utils/calendar';
 import { MonthConfigBar } from './MonthConfigBar';
 import { OpeningStockPanel } from './OpeningStockPanel';
 import { QuickFillBar } from './QuickFillBar';
@@ -12,14 +12,21 @@ import { Form1SummaryCard } from './Form1SummaryCard';
 import { Form2SummaryCard } from './Form2SummaryCard';
 import { StockWarningBanner } from './StockWarningBanner';
 import { AlertBanner } from '../layout/AlertBanner';
+import { DeleteMonthModal } from '../history/DeleteMonthModal';
 
-export const BillingWorkspace = ({ onOpenAuthModal }) => {
+export const BillingWorkspace = ({
+  onOpenAuthModal,
+  activeMonth,
+  activeYear,
+  onMonthYearChange,
+  onDirtyChange,
+}) => {
   const { isAuthenticated, isGuest } = useAuth();
 
   // Current Calendar state
   const today = new Date();
-  const [month, setMonth] = useState(today.getMonth() + 1); // 1..12
-  const [year, setYear] = useState(today.getFullYear());
+  const [month, setMonth] = useState(activeMonth || today.getMonth() + 1); // 1..12
+  const [year, setYear] = useState(activeYear || today.getFullYear());
   const [rateStatus, setRateStatus] = useState('CURRENT'); // 'CURRENT' | 'PREVIOUS'
 
   // Stock & Daily records state
@@ -43,9 +50,27 @@ export const BillingWorkspace = ({ onOpenAuthModal }) => {
   const [isDirty, setIsDirty] = useState(false);
   const [isQuickFillOpen, setIsQuickFillOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeletingMonth, setIsDeletingMonth] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState(null);
 
   const debounceTimerRef = useRef(null);
+
+  // Sync activeMonth and activeYear props from parent
+  useEffect(() => {
+    if (activeMonth && activeYear) {
+      if (activeMonth !== month || activeYear !== year) {
+        setMonth(activeMonth);
+        setYear(activeYear);
+        setIsDirty(false);
+      }
+    }
+  }, [activeMonth, activeYear]);
+
+  // Notify parent of dirty state changes for tab-navigation protection
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   // 1. Load Month Data & Holidays when Month/Year changes
   useEffect(() => {
@@ -281,7 +306,58 @@ export const BillingWorkspace = ({ onOpenAuthModal }) => {
     );
   };
 
-  // 8. Reset Month to Defaults
+  // 8. Month and Year Navigation with Unsaved Changes Protection
+  const handleMonthChange = (newMonth) => {
+    if (newMonth === month) return;
+    if (isDirty) {
+      const confirmSwitch = window.confirm(
+        `You have unsaved changes in ${MONTH_NAMES[month - 1]} ${year}. Are you sure you want to discard them and switch to ${MONTH_NAMES[newMonth - 1]} ${year}?`
+      );
+      if (!confirmSwitch) return;
+    }
+    setMonth(newMonth);
+    setIsDirty(false);
+    onMonthYearChange?.(newMonth, year);
+  };
+
+  const handleYearChange = (newYear) => {
+    if (newYear === year) return;
+    if (isDirty) {
+      const confirmSwitch = window.confirm(
+        `You have unsaved changes in ${MONTH_NAMES[month - 1]} ${year}. Are you sure you want to discard them and switch to ${MONTH_NAMES[month - 1]} ${newYear}?`
+      );
+      if (!confirmSwitch) return;
+    }
+    setYear(newYear);
+    setIsDirty(false);
+    onMonthYearChange?.(month, newYear);
+  };
+
+  const handleNavigateMonth = (delta) => {
+    let nextM = month + delta;
+    let nextY = year;
+    if (nextM > 12) {
+      nextM = 1;
+      nextY += 1;
+    } else if (nextM < 1) {
+      nextM = 12;
+      nextY -= 1;
+    }
+
+    if (isDirty) {
+      const confirmSwitch = window.confirm(
+        `You have unsaved changes in ${MONTH_NAMES[month - 1]} ${year}. Are you sure you want to discard them and switch to ${MONTH_NAMES[nextM - 1]} ${nextY}?`
+      );
+      if (!confirmSwitch) return;
+    }
+
+    setMonth(nextM);
+    setYear(nextY);
+    setIsDirty(false);
+    onMonthYearChange?.(nextM, nextY);
+  };
+
+  // 9. Reset Month to Defaults
   const handleResetMonth = () => {
     if (isDirty) {
       const confirmReset = window.confirm(
@@ -295,7 +371,41 @@ export const BillingWorkspace = ({ onOpenAuthModal }) => {
     setStatusFeedback({ type: 'info', message: 'Month entries reset to defaults.' });
   };
 
-  // 9. Save Month (Authenticated Users)
+  // 10. Delete Current Month (Authenticated)
+  const handleConfirmDeleteCurrentMonth = async () => {
+    if (!currentMonthId) return;
+
+    setIsDeletingMonth(true);
+    setStatusFeedback(null);
+    try {
+      const res = await monthsApi.deleteMonth(currentMonthId);
+      if (res?.status === 'ok') {
+        setStatusFeedback({
+          type: 'info',
+          message: `Billing records for ${MONTH_NAMES[month - 1]} ${year} deleted successfully.`,
+        });
+        setCurrentMonthId(null);
+        setShowDeleteModal(false);
+        setOpeningStock({ rice: 0, dal: 0, oil: 0, salt: 0 });
+        setDailyRecords(createInitialDailyRecords(year, month, holidays));
+        setIsDirty(false);
+      } else {
+        setStatusFeedback({
+          type: 'danger',
+          message: res?.message || 'Failed to delete month',
+        });
+      }
+    } catch (err) {
+      setStatusFeedback({
+        type: 'danger',
+        message: err.message || 'Failed to communicate with billing service',
+      });
+    } finally {
+      setIsDeletingMonth(false);
+    }
+  };
+
+  // 11. Save Month (Authenticated Users)
   const handleSaveMonth = async () => {
     if (!isAuthenticated) {
       onOpenAuthModal();
@@ -418,8 +528,9 @@ export const BillingWorkspace = ({ onOpenAuthModal }) => {
         month={month}
         year={year}
         rateStatus={rateStatus}
-        onMonthChange={setMonth}
-        onYearChange={setYear}
+        onMonthChange={handleMonthChange}
+        onYearChange={handleYearChange}
+        onNavigateMonth={handleNavigateMonth}
         onRateStatusChange={setRateStatus}
         onResetMonth={handleResetMonth}
         onToggleQuickFill={() => setIsQuickFillOpen((prev) => !prev)}
@@ -427,6 +538,8 @@ export const BillingWorkspace = ({ onOpenAuthModal }) => {
         onSaveMonth={handleSaveMonth}
         isSaving={isSaving}
         isSaved={Boolean(currentMonthId && !isDirty)}
+        currentMonthId={currentMonthId}
+        onDeleteMonth={() => setShowDeleteModal(true)}
         isDirty={isDirty}
         isAuthenticated={isAuthenticated}
       />
@@ -468,6 +581,19 @@ export const BillingWorkspace = ({ onOpenAuthModal }) => {
           rateStatus={rateStatus}
         />
       </div>
+
+      {/* Safe Delete Month Modal */}
+      {showDeleteModal && (
+        <DeleteMonthModal
+          isOpen={showDeleteModal}
+          onClose={() => setShowDeleteModal(false)}
+          month={month}
+          year={year}
+          dailyRecordCount={dailyRecords.length}
+          onConfirmDelete={handleConfirmDeleteCurrentMonth}
+          isDeleting={isDeletingMonth}
+        />
+      )}
     </div>
   );
 };

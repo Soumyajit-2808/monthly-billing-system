@@ -1,6 +1,17 @@
 import React from 'react';
 import { MONTH_NAMES } from '../../utils/calendar';
-import { Save, RotateCcw, Zap, Sparkles, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  Save,
+  RotateCcw,
+  Zap,
+  CheckCircle2,
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+  FileText,
+  Tag,
+} from 'lucide-react';
 
 export const MonthConfigBar = ({
   month,
@@ -8,6 +19,7 @@ export const MonthConfigBar = ({
   rateStatus,
   onMonthChange,
   onYearChange,
+  onNavigateMonth,
   onRateStatusChange,
   onResetMonth,
   onToggleQuickFill,
@@ -15,6 +27,8 @@ export const MonthConfigBar = ({
   onSaveMonth,
   isSaving,
   isSaved,
+  currentMonthId,
+  onDeleteMonth,
   isDirty,
   isAuthenticated,
 }) => {
@@ -27,6 +41,19 @@ export const MonthConfigBar = ({
   return (
     <div className="config-bar">
       <div className="config-group">
+        {/* Previous Month Navigation */}
+        <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => onNavigateMonth && onNavigateMonth(-1)}
+            title="Go to Previous Month"
+            style={{ padding: '0.45rem 0.55rem', height: '38px' }}
+          >
+            <ChevronLeft size={16} />
+          </button>
+        </div>
+
         <div>
           <label htmlFor="config-month" style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', display: 'block', marginBottom: '0.25rem' }}>
             Month
@@ -63,6 +90,19 @@ export const MonthConfigBar = ({
           </select>
         </div>
 
+        {/* Next Month Navigation */}
+        <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => onNavigateMonth && onNavigateMonth(1)}
+            title="Go to Next Month"
+            style={{ padding: '0.45rem 0.55rem', height: '38px' }}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+
         <div>
           <label htmlFor="config-rate-status" style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', display: 'block', marginBottom: '0.25rem' }}>
             Rate Status
@@ -78,11 +118,32 @@ export const MonthConfigBar = ({
           </select>
         </div>
 
-        {isDirty && (
-          <span className="badge badge-guest" style={{ alignSelf: 'flex-end', marginBottom: '4px' }}>
-            Unsaved Changes
-          </span>
-        )}
+        {/* Month Status Badges */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', alignSelf: 'flex-end', marginBottom: '4px' }}>
+          {isSaved ? (
+            <span className="badge badge-auth" title={`Saved in database (Month ID: ${currentMonthId})`}>
+              <CheckCircle2 size={12} />
+              <span>Saved Month</span>
+            </span>
+          ) : isAuthenticated ? (
+            <span className="badge badge-guest" title="Draft bill not yet saved to database">
+              <FileText size={12} />
+              <span>Draft Bill</span>
+            </span>
+          ) : (
+            <span className="badge badge-guest" title="Guest mode calculation active">
+              <Tag size={12} />
+              <span>Guest Mode</span>
+            </span>
+          )}
+
+          {isDirty && (
+            <span className="badge badge-holiday" title="You have unsaved changes in this month">
+              <AlertCircle size={12} />
+              <span>Unsaved Changes</span>
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="config-group">
@@ -106,6 +167,20 @@ export const MonthConfigBar = ({
           <span>Reset</span>
         </button>
 
+        {/* Delete Month (When authenticated and saved) */}
+        {isAuthenticated && isSaved && onDeleteMonth && (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger-border)' }}
+            onClick={onDeleteMonth}
+            title="Delete this saved month"
+          >
+            <Trash2 size={15} />
+            <span>Delete</span>
+          </button>
+        )}
+
         {isAuthenticated && (
           <button
             type="button"
@@ -115,7 +190,7 @@ export const MonthConfigBar = ({
             title="Save complete month to database"
           >
             <Save size={15} />
-            <span>{isSaving ? 'Saving...' : isSaved ? 'Saved in DB' : 'Save Month'}</span>
+            <span>{isSaving ? 'Saving...' : isSaved ? 'Update Saved Bill' : 'Save Month'}</span>
           </button>
         )}
       </div>

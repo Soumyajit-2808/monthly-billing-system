@@ -1,0 +1,376 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { monthsApi } from '../../api/months.api';
+import { MONTH_NAMES } from '../../utils/calendar';
+import { formatQty } from '../../utils/formatters';
+import { DeleteMonthModal } from './DeleteMonthModal';
+import {
+  History,
+  Calendar,
+  FileSpreadsheet,
+  Trash2,
+  ExternalLink,
+  RefreshCw,
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Lock,
+  Package,
+} from 'lucide-react';
+
+export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) => {
+  const { isAuthenticated } = useAuth();
+  const [months, setMonths] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const fetchMonths = useCallback(async () => {
+    if (!isAuthenticated) {
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await monthsApi.listMonths();
+      if (res?.status === 'ok' && Array.isArray(res.months)) {
+        // Ensure reverse chronological sorting: newest year/month first
+        const sorted = [...res.months].sort((a, b) => {
+          if (b.year !== a.year) return b.year - a.year;
+          return b.month - a.month;
+        });
+        setMonths(sorted);
+      } else {
+        setError(res?.message || 'Failed to load billing history');
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to connect to billing service');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    fetchMonths();
+  }, [fetchMonths]);
+
+  // Format saved timestamp
+  const formatSavedDate = (isoString) => {
+    if (!isoString) return 'Date unavailable';
+    try {
+      const d = new Date(isoString);
+      return d.toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return isoString;
+    }
+  };
+
+  // Handle month deletion confirmation
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+
+    setIsDeleting(true);
+    setFeedback(null);
+    try {
+      const res = await monthsApi.deleteMonth(deleteTarget.id);
+      if (res?.status === 'ok') {
+        const targetName = `${MONTH_NAMES[deleteTarget.month - 1]} ${deleteTarget.year}`;
+        setFeedback({
+          type: 'success',
+          message: `Billing records for ${targetName} deleted successfully.`,
+        });
+        if (onMonthDeleted) {
+          onMonthDeleted(deleteTarget.id, deleteTarget.month, deleteTarget.year);
+        }
+        setDeleteTarget(null);
+        await fetchMonths();
+      } else {
+        setFeedback({
+          type: 'error',
+          message: res?.message || 'Failed to delete month',
+        });
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err.message || 'Failed to communicate with billing service',
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // 1. Unauthenticated Guest State
+  if (!isAuthenticated) {
+    return (
+      <div className="card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
+        <div
+          style={{
+            width: '56px',
+            height: '56px',
+            backgroundColor: 'var(--color-primary-light)',
+            borderRadius: '50%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            margin: '0 auto 1.25rem',
+          }}
+        >
+          <Lock size={28} style={{ color: 'var(--color-primary)' }} />
+        </div>
+        <h3 className="card-title" style={{ fontSize: '1.25rem', marginBottom: '0.5rem' }}>
+          Monthly History Requires Sign-In
+        </h3>
+        <p className="card-subtitle" style={{ maxWidth: '520px', margin: '0 auto 1.5rem' }}>
+          Monthly history allows Anganwadi Workers to browse past billing records, reopen and edit historical bills, and maintain audit records. Create an account or sign in to save and browse your billing history.
+        </p>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={onOpenAuthModal}
+        >
+          Log In or Register
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* View Header */}
+      <div className="card" style={{ marginBottom: '1.25rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <History size={20} style={{ color: 'var(--color-primary)' }} />
+              <h2 className="card-title" style={{ margin: 0 }}>
+                Monthly Billing History
+              </h2>
+            </div>
+            <p className="card-subtitle" style={{ margin: '0.25rem 0 0 0' }}>
+              Browse, reopen, edit, or delete previously saved Anganwadi monthly bills.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={fetchMonths}
+            disabled={isLoading}
+            title="Refresh history list"
+          >
+            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Feedback Banner */}
+      {feedback && (
+        <div
+          className={`alert-banner ${
+            feedback.type === 'success'
+              ? 'alert-info'
+              : feedback.type === 'error'
+              ? 'alert-danger'
+              : 'alert-warning'
+          }`}
+          style={{ marginBottom: '1.25rem' }}
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 size={18} style={{ color: 'var(--color-success)', flexShrink: 0 }} />
+          ) : (
+            <AlertCircle size={18} style={{ color: 'var(--color-danger)', flexShrink: 0 }} />
+          )}
+          <div style={{ flex: 1, fontSize: '0.875rem' }}>{feedback.message}</div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontWeight: 700 }}
+          >
+            &times;
+          </button>
+        </div>
+      )}
+
+      {/* Error State */}
+      {error && (
+        <div className="alert-banner alert-danger" style={{ marginBottom: '1.25rem' }}>
+          <AlertCircle size={18} style={{ color: 'var(--color-danger)', flexShrink: 0 }} />
+          <div style={{ flex: 1 }}>{error}</div>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={fetchMonths}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Loading State */}
+      {isLoading && (
+        <div className="card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
+          <Loader2 size={32} className="animate-spin" style={{ color: 'var(--color-primary)', margin: '0 auto 1rem' }} />
+          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9375rem' }}>
+            Loading saved billing months...
+          </p>
+        </div>
+      )}
+
+      {/* Empty State */}
+      {!isLoading && !error && months.length === 0 && (
+        <div className="card" style={{ textAlign: 'center', padding: '3.5rem 1.5rem' }}>
+          <div
+            style={{
+              width: '56px',
+              height: '56px',
+              backgroundColor: 'var(--color-background)',
+              border: '1px solid var(--color-card-border)',
+              borderRadius: '50%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 1.25rem',
+            }}
+          >
+            <FileSpreadsheet size={28} style={{ color: 'var(--color-text-muted)' }} />
+          </div>
+          <h3 className="card-title" style={{ fontSize: '1.125rem', marginBottom: '0.5rem' }}>
+            No Saved Billing Months Yet
+          </h3>
+          <p className="card-subtitle" style={{ maxWidth: '480px', margin: '0 auto 1.5rem' }}>
+            You haven't saved any monthly bills yet. Head over to the Data Entry workspace to enter daily headcounts and save your first month.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => onOpenMonth(new Date().getMonth() + 1, new Date().getFullYear())}
+          >
+            <FileSpreadsheet size={16} />
+            <span>Go to Data Entry</span>
+          </button>
+        </div>
+      )}
+
+      {/* Months Table / List */}
+      {!isLoading && !error && months.length > 0 && (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--color-card-border)', backgroundColor: '#fafbfc' }}>
+            <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--color-text-muted)' }}>
+              Total Saved Bills: <strong>{months.length}</strong> (Ordered newest first)
+            </span>
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table className="summary-table" style={{ margin: 0 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: '22%' }}>Billing Month</th>
+                  <th style={{ width: '18%' }}>Saved Date</th>
+                  <th style={{ width: '15%' }}>Daily Records</th>
+                  <th style={{ width: '27%' }}>Form 1 Opening Stock</th>
+                  <th style={{ width: '18%', textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {months.map((m) => {
+                  const monthName = MONTH_NAMES[m.month - 1] || `Month ${m.month}`;
+                  return (
+                    <tr key={m.id}>
+                      {/* Month & Year */}
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <Calendar size={16} style={{ color: 'var(--color-primary)' }} />
+                          <div>
+                            <strong style={{ fontSize: '0.9375rem', color: 'var(--color-text-main)', display: 'block' }}>
+                              {monthName} {m.year}
+                            </strong>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                              Month #{m.month}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Saved Timestamp */}
+                      <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-muted)' }}>
+                        {formatSavedDate(m.created_at)}
+                      </td>
+
+                      {/* Daily Record Count */}
+                      <td>
+                        <span className="badge badge-auth" style={{ fontSize: '0.75rem' }}>
+                          {m.daily_record_count} days recorded
+                        </span>
+                      </td>
+
+                      {/* Opening Stock */}
+                      <td>
+                        <div style={{ fontSize: '0.75rem', lineHeight: '1.4', color: 'var(--color-text-main)' }}>
+                          <span><strong>Rice:</strong> {formatQty(m.opening_rice)} kg</span> |{' '}
+                          <span><strong>Dal:</strong> {formatQty(m.opening_dal)} kg</span>
+                          <br />
+                          <span><strong>Oil:</strong> {formatQty(m.opening_oil)} ml</span> |{' '}
+                          <span><strong>Salt:</strong> {formatQty(m.opening_salt)} kg</span>
+                        </div>
+                      </td>
+
+                      {/* Actions */}
+                      <td>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => onOpenMonth(m.month, m.year)}
+                            title={`Open and edit ${monthName} ${m.year} in Data Entry`}
+                          >
+                            <ExternalLink size={14} />
+                            <span>Open</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger-border)' }}
+                            onClick={() => setDeleteTarget(m)}
+                            title={`Delete ${monthName} ${m.year}`}
+                          >
+                            <Trash2 size={14} />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <DeleteMonthModal
+          isOpen={Boolean(deleteTarget)}
+          onClose={() => setDeleteTarget(null)}
+          month={deleteTarget.month}
+          year={deleteTarget.year}
+          dailyRecordCount={deleteTarget.daily_record_count}
+          onConfirmDelete={handleConfirmDelete}
+          isDeleting={isDeleting}
+        />
+      )}
+    </div>
+  );
+};

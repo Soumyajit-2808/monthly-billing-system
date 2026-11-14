@@ -5,17 +5,49 @@ import { AlertBanner } from './components/layout/AlertBanner';
 import { AuthModal } from './components/auth/AuthModal';
 import { ProfileView } from './components/profile/ProfileView';
 import { BillingWorkspace } from './components/billing/BillingWorkspace';
+import { HistoryView } from './components/history/HistoryView';
 
 export function App() {
   const { isGuest, authNotice, setAuthNotice } = useAuth();
   const [currentView, setCurrentView] = useState('billing');
   const [showAuthModal, setShowAuthModal] = useState(false);
 
+  // Active month & year for navigation and history integration
+  const today = new Date();
+  const [activeMonth, setActiveMonth] = useState(today.getMonth() + 1);
+  const [activeYear, setActiveYear] = useState(today.getFullYear());
+  const [isBillingDirty, setIsBillingDirty] = useState(false);
+
+  // Navigation tab change with unsaved changes protection
+  const handleViewChange = (newView) => {
+    if (newView === currentView) return;
+    if (isBillingDirty && currentView === 'billing') {
+      const confirmLeave = window.confirm(
+        'You have unsaved changes in your monthly billing workspace. Are you sure you want to navigate away? Unsaved changes will be lost.'
+      );
+      if (!confirmLeave) return;
+    }
+    setCurrentView(newView);
+  };
+
+  // Open a saved month from History view
+  const handleOpenMonthFromHistory = (month, year) => {
+    if (isBillingDirty && currentView === 'billing') {
+      const confirmLeave = window.confirm(
+        'You have unsaved changes in your current billing workspace. Are you sure you want to open another month?'
+      );
+      if (!confirmLeave) return;
+    }
+    setActiveMonth(month);
+    setActiveYear(year);
+    setCurrentView('billing');
+  };
+
   return (
     <div className="app-shell">
       <Header
         currentView={currentView}
-        onViewChange={setCurrentView}
+        onViewChange={handleViewChange}
         onOpenAuthModal={() => setShowAuthModal(true)}
       />
 
@@ -38,16 +70,23 @@ export function App() {
 
         {/* Tab View Content */}
         {currentView === 'billing' && (
-          <BillingWorkspace onOpenAuthModal={() => setShowAuthModal(true)} />
+          <BillingWorkspace
+            onOpenAuthModal={() => setShowAuthModal(true)}
+            activeMonth={activeMonth}
+            activeYear={activeYear}
+            onMonthYearChange={(m, y) => {
+              setActiveMonth(m);
+              setActiveYear(y);
+            }}
+            onDirtyChange={setIsBillingDirty}
+          />
         )}
 
         {currentView === 'history' && (
-          <div className="card">
-            <h3 className="card-title">Monthly History</h3>
-            <p className="card-subtitle">
-              Ready for Phase 4: Saved monthly records table, record counts, load into editor, and cascade deletion with confirmation.
-            </p>
-          </div>
+          <HistoryView
+            onOpenMonth={handleOpenMonthFromHistory}
+            onOpenAuthModal={() => setShowAuthModal(true)}
+          />
         )}
 
         {currentView === 'profile' && (
