@@ -58,7 +58,7 @@ export const OpeningStockPanel = ({ openingStock, onChange }) => {
         <div className="stock-card">
           <div className="stock-card-label">
             <span>Mustard Oil (তেল)</span>
-            <span>Grams / ml</span>
+            <span>Millilitres (ml)</span>
           </div>
           <input
             type="number"

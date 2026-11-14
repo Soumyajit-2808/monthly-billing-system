@@ -8,7 +8,7 @@ export const Form1SummaryCard = ({ form1Summary, openingStock = {}, dailyRecords
   const commodities = [
     { key: 'rice', label: 'Rice (চাল)', unit: 'kg' },
     { key: 'dal', label: 'Dal (ডাল)', unit: 'kg' },
-    { key: 'oil', label: 'Mustard Oil (তেল)', unit: 'g' },
+    { key: 'oil', label: 'Mustard Oil (তেল)', unit: 'ml' },
     { key: 'salt', label: 'Salt (লবণ)', unit: 'kg' },
   ];
 

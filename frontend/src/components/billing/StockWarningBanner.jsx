@@ -20,7 +20,7 @@ export const StockWarningBanner = ({ stockWarnings = [], hasStockWarnings = fals
             <li key={idx} style={{ marginBottom: '0.2rem' }}>
               <strong>{w.commodity.toUpperCase()}</strong>: Remaining balance is{' '}
               <span style={{ fontWeight: 700, color: '#dc2626' }}>
-                {formatQty(w.remaining)} {w.commodity === 'oil' ? 'g' : 'kg'}
+                {formatQty(w.remaining)} {w.commodity === 'oil' ? 'ml' : 'kg'}
               </span>{' '}
               (Opening: {formatQty(w.opening)}, Received: {formatQty(w.received)}, Used: {formatQty(w.used)})
             </li>

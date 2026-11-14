@@ -319,12 +319,37 @@ export const BillingWorkspace = ({ onOpenAuthModal }) => {
           opening_salt: Number(openingStock.salt || 0),
         };
 
-        const createRes = await monthsApi.createMonth(createPayload);
-        if (createRes?.status === 'ok' && createRes.month?.id) {
-          targetMonthId = createRes.month.id;
-          setCurrentMonthId(targetMonthId);
-        } else {
-          throw new Error(createRes?.message || 'Failed to create month header');
+        try {
+          const createRes = await monthsApi.createMonth(createPayload);
+          if (createRes?.status === 'ok' && createRes.month?.id) {
+            targetMonthId = createRes.month.id;
+            setCurrentMonthId(targetMonthId);
+          } else {
+            throw new Error(createRes?.message || 'Failed to create month header');
+          }
+        } catch (createErr) {
+          // If month already exists (409 Conflict), recover by finding existing month ID
+          if (createErr.status === 409 || createErr.message?.includes('already exists')) {
+            const listRes = await monthsApi.listMonths();
+            const existing = listRes?.months?.find(
+              (m) => Number(m.month) === Number(month) && Number(m.year) === Number(year)
+            );
+            if (existing) {
+              targetMonthId = existing.id;
+              setCurrentMonthId(targetMonthId);
+              // Update opening stock on the recovered month
+              await monthsApi.updateMonth(targetMonthId, {
+                opening_rice: Number(openingStock.rice || 0),
+                opening_dal: Number(openingStock.dal || 0),
+                opening_oil: Number(openingStock.oil || 0),
+                opening_salt: Number(openingStock.salt || 0),
+              });
+            } else {
+              throw createErr;
+            }
+          } else {
+            throw createErr;
+          }
         }
       } else {
         // Update opening stock on existing month

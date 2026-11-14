@@ -84,7 +84,7 @@ export const DailyEntryTable = ({
             {/* 4 Received columns */}
             <th title="Rice Received in kg">Rice (kg)</th>
             <th title="Dal Received in kg">Dal (kg)</th>
-            <th title="Oil Received in g/ml">Oil (g)</th>
+            <th title="Oil Received in ml">Oil (ml)</th>
             <th title="Salt Received in kg">Salt (kg)</th>
           </tr>
         </thead>
