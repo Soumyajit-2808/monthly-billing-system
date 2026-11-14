@@ -1,5 +1,37 @@
 const pool = require("../../db");
 
+async function getAllForm2Rates() {
+	const result = await pool.query(
+		`SELECT
+            r.category,
+            r.rate_status,
+            s.name AS schedule_group,
+            r.mother_rate,
+            r.child_rate
+         FROM form_2_rates r
+         JOIN schedules s ON r.schedule_id = s.id`,
+	);
+
+	const ratesMap = new Map();
+	for (const row of result.rows) {
+		const key = `${row.category}_${row.rate_status}_${row.schedule_group}`;
+		ratesMap.set(key, row);
+	}
+
+	return ratesMap;
+}
+
+function getForm2RateFromMap(ratesMap, category, rateStatus, scheduleGroup) {
+	const key = `${category}_${rateStatus}_${scheduleGroup}`;
+	const rate = ratesMap.get(key);
+	if (!rate) {
+		throw new Error(
+			`Form 2 rate not found for ${category}, ${rateStatus}, ${scheduleGroup}`,
+		);
+	}
+	return rate;
+}
+
 async function getForm2Rate(category, rateStatus, scheduleGroup) {
 	const result = await pool.query(
 		`SELECT
@@ -238,6 +270,7 @@ async function calculateForm2Commodity(
 	record,
 	category,
 	rateStatus = "CURRENT",
+	ratesMap = null,
 ) {
 	const scheduleGroup = getScheduleGroup(record.date, record.status);
 
@@ -245,7 +278,9 @@ async function calculateForm2Commodity(
 		return 0;
 	}
 
-	const rate = await getForm2Rate(category, rateStatus, scheduleGroup);
+	const rate = ratesMap
+		? getForm2RateFromMap(ratesMap, category, rateStatus, scheduleGroup)
+		: await getForm2Rate(category, rateStatus, scheduleGroup);
 
 	const { mothers, children } = calculateHeadcountGroups(record);
 
@@ -254,7 +289,11 @@ async function calculateForm2Commodity(
 	);
 }
 
-async function calculateForm2DailySummary(record, rateStatus = "CURRENT") {
+async function calculateForm2DailySummary(
+	record,
+	rateStatus = "CURRENT",
+	ratesMap = null,
+) {
 	const scheduleGroup = getScheduleGroup(record.date, record.status);
 
 	if (!scheduleGroup) {
@@ -278,17 +317,33 @@ async function calculateForm2DailySummary(record, rateStatus = "CURRENT") {
 			record,
 			"VEGETABLE",
 			rateStatus,
+			ratesMap,
 		);
 	}
 
 	if (scheduleGroup === "GROUP_1" || scheduleGroup === "GROUP_2") {
-		potato = await calculateForm2Commodity(record, "POTATO", rateStatus);
+		potato = await calculateForm2Commodity(
+			record,
+			"POTATO",
+			rateStatus,
+			ratesMap,
+		);
 
-		egg = await calculateForm2Commodity(record, "EGG", rateStatus);
+		egg = await calculateForm2Commodity(
+			record,
+			"EGG",
+			rateStatus,
+			ratesMap,
+		);
 	}
 
 	if (scheduleGroup === "GROUP_1") {
-		chatu = await calculateForm2Commodity(record, "CHATU", rateStatus);
+		chatu = await calculateForm2Commodity(
+			record,
+			"CHATU",
+			rateStatus,
+			ratesMap,
+		);
 	}
 
 	return {
@@ -297,11 +352,17 @@ async function calculateForm2DailySummary(record, rateStatus = "CURRENT") {
 		potato,
 		egg,
 		chatu,
-		total: vegetables + potato + egg + chatu,
+		total: roundToTwo(vegetables + potato + egg + chatu),
 	};
 }
 
-async function calculateMonthlyForm2Summary(records, rateStatus = "CURRENT") {
+async function calculateMonthlyForm2Summary(
+	records,
+	rateStatus = "CURRENT",
+	ratesMap = null,
+) {
+	const activeRatesMap = ratesMap || (await getAllForm2Rates());
+
 	const summary = {
 		vegetables: 0,
 		potato: 0,
@@ -311,7 +372,11 @@ async function calculateMonthlyForm2Summary(records, rateStatus = "CURRENT") {
 	};
 
 	for (const record of records) {
-		const daily = await calculateForm2DailySummary(record, rateStatus);
+		const daily = await calculateForm2DailySummary(
+			record,
+			rateStatus,
+			activeRatesMap,
+		);
 
 		summary.vegetables += daily.vegetables;
 		summary.potato += daily.potato;
@@ -347,6 +412,8 @@ module.exports = {
 	calculateMonthlySaltRemaining,
 	calculateForm1MonthlySummary,
 	getScheduleGroup,
+	getAllForm2Rates,
+	getForm2RateFromMap,
 	getForm2Rate,
 	calculateForm2Commodity,
 	calculateForm2DailySummary,

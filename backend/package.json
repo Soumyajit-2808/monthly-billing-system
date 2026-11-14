@@ -5,7 +5,9 @@
 	"main": "server.js",
 	"scripts": {
 		"dev": "nodemon server.js",
-		"start": "node server.js"
+		"start": "node server.js",
+		"migrate": "node src/migrate.js",
+		"test": "node --test tests/**/*.test.js"
 	},
 	"keywords": [],
 	"author": "",

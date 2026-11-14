@@ -9,22 +9,233 @@ const {
 
 const router = express.Router({ mergeParams: true });
 
+const HEADCOUNT_FIELDS = [
+	"pregnant_mothers",
+	"lactating_mothers",
+	"boys_6m_3y",
+	"girls_6m_3y",
+	"boys_3y_6y",
+	"girls_3y_6y",
+];
+
+const COMMODITY_FIELDS = [
+	"rice_received",
+	"dal_received",
+	"oil_received",
+	"salt_received",
+];
+
+function extractStockWarnings(form1) {
+	const warnings = [];
+	for (const commodity of ["rice", "dal", "oil", "salt"]) {
+		if (form1[commodity] && form1[commodity].remaining < 0) {
+			warnings.push({
+				commodity,
+				remaining: form1[commodity].remaining,
+				message: `Insufficient ${commodity} stock: remaining quantity is ${form1[commodity].remaining}`,
+			});
+		}
+	}
+	return warnings;
+}
+
+// POST /api/billing/guest-summary (Stateless in-memory calculation)
+router.post("/guest-summary", async (req, res) => {
+	const {
+		month,
+		year,
+		rate_status,
+		rateStatus: altRateStatus,
+		opening_stock,
+		daily_records,
+		records,
+	} = req.body;
+
+	const m = Number(month);
+	const y = Number(year);
+	if (!Number.isInteger(m) || m < 1 || m > 12) {
+		return res.status(400).json({
+			status: "error",
+			message: "Month must be an integer between 1 and 12",
+		});
+	}
+	if (!Number.isInteger(y) || y < 2000 || y > 2100) {
+		return res.status(400).json({
+			status: "error",
+			message: "Year must be a valid 4-digit year",
+		});
+	}
+
+	const chosenRateStatus = (rate_status || altRateStatus || "CURRENT").toUpperCase();
+	if (!["CURRENT", "PREVIOUS"].includes(chosenRateStatus)) {
+		return res.status(400).json({
+			status: "error",
+			message: "Rate status must be CURRENT or PREVIOUS",
+		});
+	}
+
+	const rawStock = opening_stock || {
+		rice: req.body.opening_rice,
+		dal: req.body.opening_dal,
+		oil: req.body.opening_oil,
+		salt: req.body.opening_salt,
+	};
+
+	if (!rawStock || typeof rawStock !== "object") {
+		return res.status(400).json({
+			status: "error",
+			message: "Opening stock object is required with rice, dal, oil, salt",
+		});
+	}
+
+	const openingStock = {
+		rice: Number(rawStock.rice ?? rawStock.opening_rice),
+		dal: Number(rawStock.dal ?? rawStock.opening_dal),
+		oil: Number(rawStock.oil ?? rawStock.opening_oil),
+		salt: Number(rawStock.salt ?? rawStock.opening_salt),
+	};
+
+	for (const [key, val] of Object.entries(openingStock)) {
+		if (!Number.isFinite(val) || val < 0) {
+			return res.status(400).json({
+				status: "error",
+				message: `Opening stock for ${key} must be a non-negative number`,
+			});
+		}
+	}
+
+	const dailyRecordsList = Array.isArray(daily_records)
+		? daily_records
+		: Array.isArray(records)
+		? records
+		: [];
+
+	if (!Array.isArray(dailyRecordsList) || dailyRecordsList.length === 0) {
+		return res.status(400).json({
+			status: "error",
+			message: "daily_records must be a non-empty array",
+		});
+	}
+
+	const daysInMonth = new Date(y, m, 0).getDate();
+	const sanitizedRecords = [];
+
+	for (let i = 0; i < dailyRecordsList.length; i++) {
+		const rec = dailyRecordsList[i];
+		if (!rec.date || typeof rec.date !== "string") {
+			return res.status(400).json({
+				status: "error",
+				message: `Record ${i + 1}: Date is required (YYYY-MM-DD)`,
+			});
+		}
+
+		const [ry, rm, rd] = rec.date.split("-").map(Number);
+		if (ry !== y || rm !== m || rd < 1 || rd > daysInMonth) {
+			return res.status(400).json({
+				status: "error",
+				message: `Record ${i + 1}: Date ${rec.date} does not belong to month ${m}/${y}`,
+			});
+		}
+
+		if (!rec.status || !["WORKING", "HOLIDAY"].includes(rec.status)) {
+			return res.status(400).json({
+				status: "error",
+				message: `Record ${i + 1}: Status must be WORKING or HOLIDAY for date ${rec.date}`,
+			});
+		}
+
+		const sanitized = {
+			date: rec.date,
+			status: rec.status,
+		};
+
+		for (const field of HEADCOUNT_FIELDS) {
+			const val = Number(rec[field] ?? 0);
+			if (!Number.isInteger(val) || val < 0) {
+				return res.status(400).json({
+					status: "error",
+					message: `Record ${i + 1}: ${field} must be a non-negative integer`,
+				});
+			}
+			sanitized[field] = val;
+		}
+
+		for (const field of COMMODITY_FIELDS) {
+			const val = Number(rec[field] ?? 0);
+			if (!Number.isFinite(val) || val < 0) {
+				return res.status(400).json({
+					status: "error",
+					message: `Record ${i + 1}: ${field} must be a non-negative number`,
+				});
+			}
+			sanitized[field] = val;
+		}
+
+		sanitizedRecords.push(sanitized);
+	}
+
+	try {
+		const form1 = calculateForm1MonthlySummary(openingStock, sanitizedRecords);
+		const form2 = await calculateMonthlyForm2Summary(
+			sanitizedRecords,
+			chosenRateStatus,
+		);
+		const stockWarnings = extractStockWarnings(form1);
+
+		return res.json({
+			status: "ok",
+			month: {
+				month: m,
+				year: y,
+			},
+			rateStatus: chosenRateStatus,
+			dailyRecordCount: sanitizedRecords.length,
+			hasStockWarnings: stockWarnings.length > 0,
+			stockWarnings,
+			form1,
+			form2,
+		});
+	} catch (error) {
+		console.error("Guest billing summary failed:", error.message);
+		return res.status(500).json({
+			status: "error",
+			message: "Failed to calculate guest billing summary",
+		});
+	}
+});
+
+// GET /api/months/:monthId/summary (Authenticated summary)
 router.get("/", authenticateToken, async (req, res) => {
 	const { monthId } = req.params;
+
+	if (!monthId) {
+		return res.status(400).json({
+			status: "error",
+			message: "monthId parameter is required",
+		});
+	}
+
+	const rateStatus = (req.query.rateStatus || "CURRENT").toUpperCase();
+	if (!["CURRENT", "PREVIOUS"].includes(rateStatus)) {
+		return res.status(400).json({
+			status: "error",
+			message: "rateStatus query parameter must be CURRENT or PREVIOUS",
+		});
+	}
 
 	try {
 		const monthResult = await pool.query(
 			`SELECT
-                id,
-                month,
-                year,
-                opening_rice,
-                opening_dal,
-                opening_oil,
-                opening_salt
-             FROM months
-             WHERE id = $1
-               AND user_id = $2`,
+				id,
+				month,
+				year,
+				opening_rice,
+				opening_dal,
+				opening_oil,
+				opening_salt
+			FROM months
+			WHERE id = $1
+			  AND user_id = $2`,
 			[monthId, req.user.userId],
 		);
 
@@ -39,23 +250,23 @@ router.get("/", authenticateToken, async (req, res) => {
 
 		const recordsResult = await pool.query(
 			`SELECT
-        id,
-        month_id,
-        date::text AS date,
-        status,
-        pregnant_mothers,
-        lactating_mothers,
-        boys_6m_3y,
-        girls_6m_3y,
-        boys_3y_6y,
-        girls_3y_6y,
-        rice_received,
-        dal_received,
-        oil_received,
-        salt_received
-     FROM daily_records
-     WHERE month_id = $1
-     ORDER BY date`,
+				id,
+				month_id,
+				date::text AS date,
+				status,
+				pregnant_mothers,
+				lactating_mothers,
+				boys_6m_3y,
+				girls_6m_3y,
+				boys_3y_6y,
+				girls_3y_6y,
+				rice_received,
+				dal_received,
+				oil_received,
+				salt_received
+			FROM daily_records
+			WHERE month_id = $1
+			ORDER BY date ASC`,
 			[monthId],
 		);
 
@@ -71,7 +282,8 @@ router.get("/", authenticateToken, async (req, res) => {
 			records,
 		);
 
-		const form2 = await calculateMonthlyForm2Summary(records, "CURRENT");
+		const form2 = await calculateMonthlyForm2Summary(records, rateStatus);
+		const stockWarnings = extractStockWarnings(form1);
 
 		return res.json({
 			status: "ok",
@@ -80,13 +292,15 @@ router.get("/", authenticateToken, async (req, res) => {
 				month: month.month,
 				year: month.year,
 			},
+			rateStatus,
 			dailyRecordCount: records.length,
+			hasStockWarnings: stockWarnings.length > 0,
+			stockWarnings,
 			form1,
 			form2,
 		});
 	} catch (error) {
 		console.error("Monthly billing summary failed:", error.message);
-
 		return res.status(500).json({
 			status: "error",
 			message: "Failed to calculate monthly billing summary",

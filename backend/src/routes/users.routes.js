@@ -4,6 +4,7 @@ const pool = require("../../db");
 const { generateOtp } = require("../utils/otp");
 const { sendVerificationOtp } = require("../services/email.service");
 const { generateToken } = require("../utils/jwt");
+const { authenticateToken } = require("../middleware/auth.middleware");
 
 const router = express.Router();
 
@@ -299,6 +300,134 @@ router.post("/resend-verification", async (req, res) => {
 		return res.status(500).json({
 			status: "error",
 			message: "Failed to resend verification OTP",
+		});
+	}
+});
+
+router.get("/profile", authenticateToken, async (req, res) => {
+	try {
+		const result = await pool.query(
+			`SELECT
+				u.id AS user_id,
+				u.name AS account_name,
+				u.email,
+				p.centre_name,
+				p.centre_no,
+				p.awc_code,
+				p.worker_name,
+				p.project_name,
+				p.gram_panchayat,
+				p.block,
+				p.district,
+				p.bank_account_number,
+				p.bank_name,
+				p.branch_name,
+				p.ifsc_code,
+				p.updated_at
+			FROM users u
+			LEFT JOIN user_profiles p ON u.id = p.user_id
+			WHERE u.id = $1`,
+			[req.user.userId],
+		);
+
+		if (result.rows.length === 0) {
+			return res.status(404).json({
+				status: "error",
+				message: "User not found",
+			});
+		}
+
+		return res.json({
+			status: "ok",
+			profile: result.rows[0],
+		});
+	} catch (error) {
+		console.error("Fetch profile failed:", error.message);
+		return res.status(500).json({
+			status: "error",
+			message: "Failed to fetch user profile",
+		});
+	}
+});
+
+router.put("/profile", authenticateToken, async (req, res) => {
+	const {
+		centre_name,
+		centre_no,
+		awc_code,
+		worker_name,
+		project_name,
+		gram_panchayat,
+		block,
+		district,
+		bank_account_number,
+		bank_name,
+		branch_name,
+		ifsc_code,
+	} = req.body;
+
+	try {
+		const result = await pool.query(
+			`INSERT INTO user_profiles (
+				user_id,
+				centre_name,
+				centre_no,
+				awc_code,
+				worker_name,
+				project_name,
+				gram_panchayat,
+				block,
+				district,
+				bank_account_number,
+				bank_name,
+				branch_name,
+				ifsc_code,
+				updated_at
+			)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CURRENT_TIMESTAMP)
+			ON CONFLICT (user_id)
+			DO UPDATE SET
+				centre_name = EXCLUDED.centre_name,
+				centre_no = EXCLUDED.centre_no,
+				awc_code = EXCLUDED.awc_code,
+				worker_name = EXCLUDED.worker_name,
+				project_name = EXCLUDED.project_name,
+				gram_panchayat = EXCLUDED.gram_panchayat,
+				block = EXCLUDED.block,
+				district = EXCLUDED.district,
+				bank_account_number = EXCLUDED.bank_account_number,
+				bank_name = EXCLUDED.bank_name,
+				branch_name = EXCLUDED.branch_name,
+				ifsc_code = EXCLUDED.ifsc_code,
+				updated_at = CURRENT_TIMESTAMP
+			RETURNING *`,
+			[
+				req.user.userId,
+				centre_name ?? null,
+				centre_no ?? null,
+				awc_code ?? null,
+				worker_name ?? null,
+				project_name ?? null,
+				gram_panchayat ?? null,
+				block ?? null,
+				district ?? null,
+				bank_account_number ?? null,
+				bank_name ?? null,
+				branch_name ?? null,
+				ifsc_code ?? null,
+			],
+		);
+
+		return res.json({
+			status: "ok",
+			message: "Profile updated successfully",
+			profile: result.rows[0],
+		});
+	} catch (error) {
+		console.error("Update profile failed:", error.message);
+		return res.status(500).json({
+			status: "error",
+			message: "Failed to update profile",
 		});
 	}
 });
