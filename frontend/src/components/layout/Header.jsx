@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { FileSpreadsheet, History, Building2, LogIn, LogOut, User } from 'lucide-react';
 
 export const Header = ({ currentView, onViewChange, onOpenAuthModal }) => {
-  const { isAuthenticated, isGuest, user, logout } = useAuth();
+  const { isAuthenticated, isGuest, user, profile, logout } = useAuth();
 
   return (
     <header className="app-header">
@@ -66,7 +66,9 @@ export const Header = ({ currentView, onViewChange, onOpenAuthModal }) => {
             <>
               <span className="badge badge-auth" title="Authenticated session">
                 <User size={12} />
-                <span>{user?.name || 'Worker'}</span>
+                <span>
+                  {profile?.centre_no ? `Centre ${profile.centre_no}` : (user?.name || 'Worker')}
+                </span>
               </span>
               <button
                 type="button"

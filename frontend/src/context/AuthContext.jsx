@@ -6,15 +6,30 @@ import {
   setStoredUser,
   clearAuthSession,
 } from '../api/client';
-import { authApi } from '../api/auth.api';
+import { profileApi } from '../api/profile.api';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const [token, setTokenState] = useState(() => getAuthToken());
   const [user, setUserState] = useState(() => getStoredUser());
+  const [profile, setProfile] = useState(null);
   const [isInitializing, setIsInitializing] = useState(true);
   const [authNotice, setAuthNotice] = useState(null);
+
+  const fetchProfile = useCallback(async () => {
+    try {
+      const data = await profileApi.getProfile();
+      if (data && data.profile) {
+        setProfile(data.profile);
+      }
+      return data?.profile;
+    } catch (err) {
+      // 401 is handled automatically by apiClient dispatching auth:expired
+      console.warn('Could not fetch user profile:', err.message);
+      return null;
+    }
+  }, []);
 
   const login = useCallback((newToken, newUser) => {
     setAuthToken(newToken);
@@ -28,8 +43,10 @@ export const AuthProvider = ({ children }) => {
     clearAuthSession();
     setTokenState(null);
     setUserState(null);
+    setProfile(null);
   }, []);
 
+  // Restore and verify session on initial load
   useEffect(() => {
     const handleAuthExpired = (event) => {
       logout();
@@ -37,16 +54,32 @@ export const AuthProvider = ({ children }) => {
     };
 
     window.addEventListener('auth:expired', handleAuthExpired);
-    setIsInitializing(false);
+
+    if (token) {
+      fetchProfile().finally(() => {
+        setIsInitializing(false);
+      });
+    } else {
+      setIsInitializing(false);
+    }
 
     return () => {
       window.removeEventListener('auth:expired', handleAuthExpired);
     };
-  }, [logout]);
+  }, [token, fetchProfile, logout]);
+
+  const updateProfileData = useCallback(async (newProfileData) => {
+    const res = await profileApi.updateProfile(newProfileData);
+    if (res && res.profile) {
+      setProfile(res.profile);
+    }
+    return res;
+  }, []);
 
   const value = {
     user,
     token,
+    profile,
     isAuthenticated: Boolean(token && user),
     isGuest: !Boolean(token && user),
     isInitializing,
@@ -54,6 +87,8 @@ export const AuthProvider = ({ children }) => {
     setAuthNotice,
     login,
     logout,
+    fetchProfile,
+    updateProfileData,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -66,3 +101,4 @@ export const useAuth = () => {
   }
   return context;
 };
+

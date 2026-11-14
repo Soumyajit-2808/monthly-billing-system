@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from './context/AuthContext';
 import { Header } from './components/layout/Header';
 import { AlertBanner } from './components/layout/AlertBanner';
+import { AuthModal } from './components/auth/AuthModal';
+import { ProfileView } from './components/profile/ProfileView';
 import { apiClient } from './api/client';
-import { CheckCircle2, AlertCircle, Sparkles, Database, ShieldCheck, Calculator } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Calculator, ShieldCheck } from 'lucide-react';
 
 export function App() {
   const { isGuest, authNotice, setAuthNotice } = useAuth();
@@ -50,58 +52,52 @@ export function App() {
           </AlertBanner>
         )}
 
-        {/* Phase 1 Shell & Foundation Status */}
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
-            <div>
-              <h2 className="card-title">Milestone 2 — Frontend Foundation (Phase 1)</h2>
-              <p className="card-subtitle">React + Vite application shell, API modules, and responsive CSS foundation</p>
-            </div>
-            <span className={`badge ${backendHealth.status === 'connected' ? 'badge-working' : 'badge-holiday'}`}>
-              {backendHealth.status === 'connected' ? (
-                <>
-                  <CheckCircle2 size={13} />
-                  <span>Proxy Active ({backendHealth.message})</span>
-                </>
-              ) : (
-                <>
-                  <AlertCircle size={13} />
-                  <span>{backendHealth.message}</span>
-                </>
-              )}
-            </span>
-          </div>
-
-          <div className="grid-2">
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', color: '#1e3a8a', fontWeight: 600 }}>
-                <Calculator size={18} />
-                <span>Zero Frontend Math Duplication</span>
-              </div>
-              <p style={{ fontSize: '0.875rem', color: '#475569' }}>
-                All Form 1 and Form 2 calculations are strictly delegated to backend calculation APIs (<code>POST /api/billing/guest-summary</code> for preview and <code>GET /api/months/:id/summary</code> for saved records). Form 2 monetary claims only compute Vegetables, Potato, Egg, and Chatu.
-              </p>
-            </div>
-
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', color: '#059669', fontWeight: 600 }}>
-                <ShieldCheck size={18} />
-                <span>OTP Authentication Protocol</span>
-              </div>
-              <p style={{ fontSize: '0.875rem', color: '#475569' }}>
-                The centralized API client in <code>api/client.js</code> and <code>api/auth.api.js</code> is wired to the backend 6-digit OTP verification workflow, session persistence, automatic 401 expiration dispatching, and logout cleanup.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Tab View Content Placeholder for Phase 2 */}
+        {/* Tab View Content */}
         {currentView === 'billing' && (
           <div className="card">
-            <h3 className="card-title">Whole-Month Billing Data Entry</h3>
-            <p className="card-subtitle">
-              Ready for Phase 2: Month/Year selector, opening stock inputs, 28–31 day spreadsheet grid, live debounced summary cards, and negative stock warnings.
-            </p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
+              <div>
+                <h2 className="card-title">Whole-Month Billing Data Entry</h2>
+                <p className="card-subtitle">
+                  Interactive whole-month spreadsheet grid, headcount categories, opening stock balances, and live backend calculations.
+                </p>
+              </div>
+              <span className={`badge ${backendHealth.status === 'connected' ? 'badge-working' : 'badge-holiday'}`}>
+                {backendHealth.status === 'connected' ? (
+                  <>
+                    <CheckCircle2 size={13} />
+                    <span>Backend {backendHealth.message}</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle size={13} />
+                    <span>{backendHealth.message}</span>
+                  </>
+                )}
+              </span>
+            </div>
+
+            <div className="grid-2">
+              <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', color: '#1e3a8a', fontWeight: 600 }}>
+                  <Calculator size={18} />
+                  <span>Stateless Live Calculation Engine</span>
+                </div>
+                <p style={{ fontSize: '0.875rem', color: '#475569' }}>
+                  Ready for Phase 3: Form 1 & Form 2 figures are calculated directly via <code>POST /api/billing/guest-summary</code> and <code>GET /api/months/:id/summary</code> with zero frontend math duplication.
+                </p>
+              </div>
+
+              <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', color: '#059669', fontWeight: 600 }}>
+                  <ShieldCheck size={18} />
+                  <span>Verified Worker Authentication</span>
+                </div>
+                <p style={{ fontSize: '0.875rem', color: '#475569' }}>
+                  6-digit OTP email verification, secure session restoration, and Anganwadi Centre profile management are fully active.
+                </p>
+              </div>
+            </div>
           </div>
         )}
 
@@ -109,46 +105,20 @@ export function App() {
           <div className="card">
             <h3 className="card-title">Monthly History</h3>
             <p className="card-subtitle">
-              Ready for Phase 2: Saved monthly records table, record counts, load into editor, and cascade deletion with confirmation.
+              Ready for upcoming Phase: Saved monthly records table, record counts, load into editor, and cascade deletion with confirmation.
             </p>
           </div>
         )}
 
         {currentView === 'profile' && (
-          <div className="card">
-            <h3 className="card-title">Anganwadi Centre Profile</h3>
-            <p className="card-subtitle">
-              Ready for Phase 2: Centre No 236, worker name, project, GP, block, district, and bank IFSC details editor.
-            </p>
-          </div>
+          <ProfileView onOpenAuthModal={() => setShowAuthModal(true)} />
         )}
 
-        {showAuthModal && (
-          <div style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 50,
-            padding: '1rem'
-          }}>
-            <div className="card" style={{ maxWidth: '420px', width: '100%', margin: 0 }}>
-              <h3 className="card-title">Sign In / Register</h3>
-              <p className="card-subtitle">Phase 2 will mount the interactive OTP-based login and registration forms here.</p>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => setShowAuthModal(false)}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Authentication Modal (Login / Register / OTP Verification) */}
+        <AuthModal
+          isOpen={showAuthModal}
+          onClose={() => setShowAuthModal(false)}
+        />
       </main>
     </div>
   );
