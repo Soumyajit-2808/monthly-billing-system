@@ -1,0 +1,448 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { holidaysApi } from '../../api/holidays.api';
+import { monthsApi } from '../../api/months.api';
+import { billingApi } from '../../api/billing.api';
+import { createInitialDailyRecords, getDaysInMonth } from '../../utils/calendar';
+import { MonthConfigBar } from './MonthConfigBar';
+import { OpeningStockPanel } from './OpeningStockPanel';
+import { QuickFillBar } from './QuickFillBar';
+import { DailyEntryTable } from './DailyEntryTable';
+import { Form1SummaryCard } from './Form1SummaryCard';
+import { Form2SummaryCard } from './Form2SummaryCard';
+import { StockWarningBanner } from './StockWarningBanner';
+import { AlertBanner } from '../layout/AlertBanner';
+
+export const BillingWorkspace = ({ onOpenAuthModal }) => {
+  const { isAuthenticated, isGuest } = useAuth();
+
+  // Current Calendar state
+  const today = new Date();
+  const [month, setMonth] = useState(today.getMonth() + 1); // 1..12
+  const [year, setYear] = useState(today.getFullYear());
+  const [rateStatus, setRateStatus] = useState('CURRENT'); // 'CURRENT' | 'PREVIOUS'
+
+  // Stock & Daily records state
+  const [openingStock, setOpeningStock] = useState({
+    rice: 0,
+    dal: 0,
+    oil: 0,
+    salt: 0,
+  });
+  const [dailyRecords, setDailyRecords] = useState([]);
+  const [holidays, setHolidays] = useState([]);
+
+  // Live Summary & Warning state
+  const [form1Summary, setForm1Summary] = useState(null);
+  const [form2Summary, setForm2Summary] = useState(null);
+  const [stockWarnings, setStockWarnings] = useState([]);
+  const [hasStockWarnings, setHasStockWarnings] = useState(false);
+
+  // Status flags
+  const [currentMonthId, setCurrentMonthId] = useState(null);
+  const [isDirty, setIsDirty] = useState(false);
+  const [isQuickFillOpen, setIsQuickFillOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [statusFeedback, setStatusFeedback] = useState(null);
+
+  const debounceTimerRef = useRef(null);
+
+  // 1. Load Month Data & Holidays when Month/Year changes
+  useEffect(() => {
+    let isCancelled = false;
+
+    async function loadMonth() {
+      setStatusFeedback(null);
+      setIsDirty(false);
+
+      // Fetch official holidays for this month/year
+      let monthHolidays = [];
+      try {
+        const holidayRes = await holidaysApi.getHolidays(year, month);
+        if (holidayRes?.status === 'ok' && Array.isArray(holidayRes.holidays)) {
+          monthHolidays = holidayRes.holidays;
+          if (!isCancelled) setHolidays(monthHolidays);
+        }
+      } catch (err) {
+        console.warn('Could not fetch holidays:', err.message);
+      }
+
+      // If authenticated, check if saved month exists in database
+      if (isAuthenticated) {
+        try {
+          const listRes = await monthsApi.listMonths();
+          if (listRes?.months && Array.isArray(listRes.months)) {
+            const existing = listRes.months.find(
+              (m) => Number(m.month) === Number(month) && Number(m.year) === Number(year)
+            );
+
+            if (existing) {
+              const detailRes = await monthsApi.getMonth(existing.id);
+              if (!isCancelled && detailRes?.status === 'ok' && detailRes.month) {
+                const mData = detailRes.month;
+                setCurrentMonthId(existing.id);
+                setOpeningStock({
+                  rice: Number(mData.opening_rice || 0),
+                  dal: Number(mData.opening_dal || 0),
+                  oil: Number(mData.opening_oil || 0),
+                  salt: Number(mData.opening_salt || 0),
+                });
+
+                // Map database daily records
+                const dbRecordsMap = new Map();
+                if (Array.isArray(mData.daily_records)) {
+                  mData.daily_records.forEach((dr) => dbRecordsMap.set(dr.date, dr));
+                }
+
+                const initialDefaults = createInitialDailyRecords(year, month, monthHolidays);
+                const merged = initialDefaults.map((def) => {
+                  const saved = dbRecordsMap.get(def.date);
+                  if (saved) {
+                    return {
+                      ...def,
+                      status: saved.status || def.status,
+                      pregnant_mothers: Number(saved.pregnant_mothers || 0),
+                      lactating_mothers: Number(saved.lactating_mothers || 0),
+                      boys_6m_3y: Number(saved.boys_6m_3y || 0),
+                      girls_6m_3y: Number(saved.girls_6m_3y || 0),
+                      boys_3y_6y: Number(saved.boys_3y_6y || 0),
+                      girls_3y_6y: Number(saved.girls_3y_6y || 0),
+                      rice_received: Number(saved.rice_received || 0),
+                      dal_received: Number(saved.dal_received || 0),
+                      oil_received: Number(saved.oil_received || 0),
+                      salt_received: Number(saved.salt_received || 0),
+                    };
+                  }
+                  return def;
+                });
+
+                setDailyRecords(merged);
+                return;
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('Could not check saved months:', err.message);
+        }
+      }
+
+      // Guest mode or new month: initialize fresh calendar records
+      if (!isCancelled) {
+        setCurrentMonthId(null);
+        setDailyRecords(createInitialDailyRecords(year, month, monthHolidays));
+      }
+    }
+
+    loadMonth();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [month, year, isAuthenticated]);
+
+  // 2. Unsaved Changes Protection (Window beforeunload)
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [isDirty]);
+
+  // 3. Debounced Live Calculation via Backend APIs
+  const triggerLiveCalculation = useCallback(
+    (recordsToCalc, stockToCalc, rateStatusToUse) => {
+      if (!recordsToCalc || recordsToCalc.length === 0) return;
+
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+
+      debounceTimerRef.current = setTimeout(async () => {
+        try {
+          const payload = {
+            month: Number(month),
+            year: Number(year),
+            rate_status: rateStatusToUse,
+            opening_stock: {
+              rice: Number(stockToCalc.rice || 0),
+              dal: Number(stockToCalc.dal || 0),
+              oil: Number(stockToCalc.oil || 0),
+              salt: Number(stockToCalc.salt || 0),
+            },
+            daily_records: recordsToCalc.map((r) => ({
+              date: r.date,
+              status: r.status,
+              pregnant_mothers: Number(r.pregnant_mothers || 0),
+              lactating_mothers: Number(r.lactating_mothers || 0),
+              boys_6m_3y: Number(r.boys_6m_3y || 0),
+              girls_6m_3y: Number(r.girls_6m_3y || 0),
+              boys_3y_6y: Number(r.boys_3y_6y || 0),
+              girls_3y_6y: Number(r.girls_3y_6y || 0),
+              rice_received: Number(r.rice_received || 0),
+              dal_received: Number(r.dal_received || 0),
+              oil_received: Number(r.oil_received || 0),
+              salt_received: Number(r.salt_received || 0),
+            })),
+          };
+
+          // Always calculate live preview statelessly via guest-summary API
+          const summary = await billingApi.calculateGuestSummary(payload);
+          if (summary && summary.status === 'ok') {
+            setForm1Summary(summary.form1);
+            setForm2Summary(summary.form2);
+            setStockWarnings(summary.stockWarnings || []);
+            setHasStockWarnings(Boolean(summary.hasStockWarnings));
+          }
+        } catch (err) {
+          console.error('Live calculation error:', err.message);
+        }
+      }, 250);
+    },
+    [month, year]
+  );
+
+  // Trigger calculation when inputs or rate status change
+  useEffect(() => {
+    if (dailyRecords.length > 0) {
+      triggerLiveCalculation(dailyRecords, openingStock, rateStatus);
+    }
+  }, [dailyRecords, openingStock, rateStatus, triggerLiveCalculation]);
+
+  // 4. Update Single Cell in Daily Records
+  const handleRecordChange = (index, field, value) => {
+    setIsDirty(true);
+    setDailyRecords((prev) => {
+      const updated = [...prev];
+      updated[index] = {
+        ...updated[index],
+        [field]: value,
+      };
+      return updated;
+    });
+  };
+
+  // 5. Toggle Day Status (WORKING <-> HOLIDAY)
+  const handleToggleStatus = (index) => {
+    setIsDirty(true);
+    setDailyRecords((prev) => {
+      const updated = [...prev];
+      const current = updated[index];
+      const nextStatus = current.status === 'WORKING' ? 'HOLIDAY' : 'WORKING';
+
+      updated[index] = {
+        ...current,
+        status: nextStatus,
+      };
+      return updated;
+    });
+  };
+
+  // 6. Quick Fill Working Days with Typical Headcounts
+  const handleApplyQuickFill = (typicalCounts) => {
+    setIsDirty(true);
+    setDailyRecords((prev) =>
+      prev.map((r) => {
+        if (r.status === 'WORKING') {
+          return {
+            ...r,
+            pregnant_mothers: typicalCounts.pregnant_mothers,
+            lactating_mothers: typicalCounts.lactating_mothers,
+            boys_6m_3y: typicalCounts.boys_6m_3y,
+            girls_6m_3y: typicalCounts.girls_6m_3y,
+            boys_3y_6y: typicalCounts.boys_3y_6y,
+            girls_3y_6y: typicalCounts.girls_3y_6y,
+          };
+        }
+        return r;
+      })
+    );
+  };
+
+  // 7. Clear All Daily Headcounts
+  const handleClearHeadcounts = () => {
+    setIsDirty(true);
+    setDailyRecords((prev) =>
+      prev.map((r) => ({
+        ...r,
+        pregnant_mothers: 0,
+        lactating_mothers: 0,
+        boys_6m_3y: 0,
+        girls_6m_3y: 0,
+        boys_3y_6y: 0,
+        girls_3y_6y: 0,
+      }))
+    );
+  };
+
+  // 8. Reset Month to Defaults
+  const handleResetMonth = () => {
+    if (isDirty) {
+      const confirmReset = window.confirm(
+        'Are you sure you want to reset all entries for this month? Any unsaved changes will be lost.'
+      );
+      if (!confirmReset) return;
+    }
+    setOpeningStock({ rice: 0, dal: 0, oil: 0, salt: 0 });
+    setDailyRecords(createInitialDailyRecords(year, month, holidays));
+    setIsDirty(false);
+    setStatusFeedback({ type: 'info', message: 'Month entries reset to defaults.' });
+  };
+
+  // 9. Save Month (Authenticated Users)
+  const handleSaveMonth = async () => {
+    if (!isAuthenticated) {
+      onOpenAuthModal();
+      return;
+    }
+
+    setIsSaving(true);
+    setStatusFeedback(null);
+
+    try {
+      let targetMonthId = currentMonthId;
+
+      if (!targetMonthId) {
+        // Create new month header
+        const createPayload = {
+          month: Number(month),
+          year: Number(year),
+          opening_rice: Number(openingStock.rice || 0),
+          opening_dal: Number(openingStock.dal || 0),
+          opening_oil: Number(openingStock.oil || 0),
+          opening_salt: Number(openingStock.salt || 0),
+        };
+
+        const createRes = await monthsApi.createMonth(createPayload);
+        if (createRes?.status === 'ok' && createRes.month?.id) {
+          targetMonthId = createRes.month.id;
+          setCurrentMonthId(targetMonthId);
+        } else {
+          throw new Error(createRes?.message || 'Failed to create month header');
+        }
+      } else {
+        // Update opening stock on existing month
+        await monthsApi.updateMonth(targetMonthId, {
+          opening_rice: Number(openingStock.rice || 0),
+          opening_dal: Number(openingStock.dal || 0),
+          opening_oil: Number(openingStock.oil || 0),
+          opening_salt: Number(openingStock.salt || 0),
+        });
+      }
+
+      // Save batch daily records
+      const cleanRecords = dailyRecords.map((r) => ({
+        date: r.date,
+        status: r.status,
+        pregnant_mothers: Number(r.pregnant_mothers || 0),
+        lactating_mothers: Number(r.lactating_mothers || 0),
+        boys_6m_3y: Number(r.boys_6m_3y || 0),
+        girls_6m_3y: Number(r.girls_6m_3y || 0),
+        boys_3y_6y: Number(r.boys_3y_6y || 0),
+        girls_3y_6y: Number(r.girls_3y_6y || 0),
+        rice_received: Number(r.rice_received || 0),
+        dal_received: Number(r.dal_received || 0),
+        oil_received: Number(r.oil_received || 0),
+        salt_received: Number(r.salt_received || 0),
+      }));
+
+      const batchRes = await monthsApi.saveBatchDailyRecords(targetMonthId, cleanRecords);
+      if (batchRes?.status === 'ok') {
+        setIsDirty(false);
+        setStatusFeedback({
+          type: 'info',
+          message: `Month ${month}/${year} and all ${dailyRecords.length} daily records saved successfully.`,
+        });
+      } else {
+        throw new Error(batchRes?.message || 'Failed to save daily records batch');
+      }
+    } catch (err) {
+      setStatusFeedback({
+        type: 'danger',
+        message: err.message || 'Error saving month data. Please try again.',
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="billing-workspace">
+      {statusFeedback && (
+        <AlertBanner
+          type={statusFeedback.type}
+          message={statusFeedback.message}
+          onDismiss={() => setStatusFeedback(null)}
+        />
+      )}
+
+      {/* Negative Stock Warning Banner */}
+      <StockWarningBanner
+        stockWarnings={stockWarnings}
+        hasStockWarnings={hasStockWarnings}
+      />
+
+      {/* Month, Year, Rates & Action Controls */}
+      <MonthConfigBar
+        month={month}
+        year={year}
+        rateStatus={rateStatus}
+        onMonthChange={setMonth}
+        onYearChange={setYear}
+        onRateStatusChange={setRateStatus}
+        onResetMonth={handleResetMonth}
+        onToggleQuickFill={() => setIsQuickFillOpen((prev) => !prev)}
+        isQuickFillOpen={isQuickFillOpen}
+        onSaveMonth={handleSaveMonth}
+        isSaving={isSaving}
+        isSaved={Boolean(currentMonthId && !isDirty)}
+        isDirty={isDirty}
+        isAuthenticated={isAuthenticated}
+      />
+
+      {/* Quick Fill Tool */}
+      <QuickFillBar
+        isOpen={isQuickFillOpen}
+        onClose={() => setIsQuickFillOpen(false)}
+        onApplyQuickFill={handleApplyQuickFill}
+        onClearHeadcounts={handleClearHeadcounts}
+      />
+
+      {/* Opening Stock Balances (Form 1) */}
+      <OpeningStockPanel
+        openingStock={openingStock}
+        onChange={(newStock) => {
+          setIsDirty(true);
+          setOpeningStock(newStock);
+        }}
+      />
+
+      {/* Spreadsheet-like Daily Entry Grid */}
+      <DailyEntryTable
+        records={dailyRecords}
+        onRecordChange={handleRecordChange}
+        onToggleStatus={handleToggleStatus}
+      />
+
+      {/* Live Form 1 & Form 2 Summaries */}
+      <div className="grid-2">
+        <Form1SummaryCard
+          form1Summary={form1Summary}
+          openingStock={openingStock}
+          dailyRecords={dailyRecords}
+        />
+
+        <Form2SummaryCard
+          form2Summary={form2Summary}
+          rateStatus={rateStatus}
+        />
+      </div>
+    </div>
+  );
+};
