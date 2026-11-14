@@ -1,0 +1,243 @@
+/**
+ * Bengali (বাংলা) Localization Dictionary.
+ * Default interface language for the Monthly Billing System (ICDS West Bengal).
+ */
+
+export const bn = {
+  // App Header & Branding
+  app_title: 'মাসিক বিলিং সিস্টেম',
+  app_subtitle: 'আইসিডিএস অঙ্গনওয়াড়ি কেন্দ্র বিলিং ও স্টক রেজিস্টার',
+  nav_workspace: 'বিলিং এন্ট্রি',
+  nav_history: 'মাসিক ইতিহাস',
+  nav_profile: 'কেন্দ্রের বিবরণ',
+  nav_guest_mode: 'গেস্ট মোড',
+  nav_login: 'লগইন / রেজিস্টার',
+  nav_logout: 'লগআউট',
+  lang_switcher_label: 'ভাষা',
+  digit_switcher_label: 'সংখ্যা',
+  lang_bn: 'বাংলা',
+  lang_en: 'English',
+  digit_en: '123 (ইংরেজি সংখ্যা)',
+  digit_bn: '১২৩ (বাংলা সংখ্যা)',
+
+  // Months
+  month_1: 'জানুয়ারি',
+  month_2: 'ফেব্রুয়ারি',
+  month_3: 'মার্চ',
+  month_4: 'এপ্রিল',
+  month_5: 'মে',
+  month_6: 'জুন',
+  month_7: 'জুলাই',
+  month_8: 'আগস্ট',
+  month_9: 'সেপ্টেম্বর',
+  month_10: 'অক্টোবর',
+  month_11: 'নভেম্বর',
+  month_12: 'ডিসেম্বর',
+
+  // Days of Week
+  day_0: 'রবিবার',
+  day_1: 'সোমবার',
+  day_2: 'মঙ্গলবার',
+  day_3: 'বুধবার',
+  day_4: 'বৃহস্পতিবার',
+  day_5: 'শুক্রবার',
+  day_6: 'শনিবার',
+  day_short_0: 'রবি',
+  day_short_1: 'সোম',
+  day_short_2: 'মঙ্গল',
+  day_short_3: 'বুধ',
+  day_short_4: 'বৃহঃ',
+  day_short_5: 'শুক্র',
+  day_short_6: 'শনি',
+
+  // Statuses & Day Types
+  status_working: 'খোলা',
+  status_holiday: 'ছুটি',
+  status_sunday: 'রবিবার',
+  group_1: 'গ্রুপ ১',
+  group_2: 'গ্রুপ ২',
+  group_1_desc: 'সোম, বুধ, শুক্র (আলু + ডিম + ছাতু)',
+  group_2_desc: 'মঙ্গল, বৃহঃ, শনি (সবজি + আলু + ডিম + ডাল)',
+  sunday_working_note: 'কার্যকরী রবিবার গ্রুপ ২ নিয়ম অনুসরণ করে',
+
+  // Month Configuration Bar
+  config_month: 'মাস',
+  config_year: 'বছর',
+  config_rate_status: 'মূল্যের হার (দর)',
+  config_rate_current: 'বর্তমান সরকারি দর (Current)',
+  config_rate_previous: 'পূর্ববর্তী সরকারি দর (Previous)',
+  config_rate_current_desc: 'বর্তমান অনুমোদিত ভাউচার হার',
+  config_rate_previous_desc: 'পূর্ববর্তী সংশোধিত ভাউচার হার',
+  config_load_month: 'মাস পরিবর্তন',
+  config_history_btn: 'ইতিহাস',
+  config_save_month: 'মাস সংরক্ষণ করুন',
+  config_saving: 'সংরক্ষণ হচ্ছে...',
+  config_print_form1: 'ফর্ম ১ প্রিন্ট',
+  config_print_form2: 'ফর্ম ২ প্রিন্ট',
+  config_unsaved_warning: 'আপনার কিছু তথ্য সংরক্ষিত হয়নি!',
+  config_prev_month: 'পূর্ববর্তী মাস',
+  config_next_month: 'পরবর্তী মাস',
+
+  // Opening Stock Panel
+  stock_panel_title: 'মাসের প্রারম্ভিক মজুত (Opening Stock)',
+  stock_rice: 'চাল (Rice)',
+  stock_dal: 'ডাল (Dal)',
+  stock_oil: 'তেল (Oil)',
+  stock_salt: 'নুন (Salt)',
+  unit_kg: 'কেজি',
+  unit_ml: 'মিলি',
+  unit_grams: 'গ্রাম',
+  unit_pcs: 'টি',
+  unit_rupee: '₹',
+
+  // Stock Warning Banner
+  stock_warning_title: 'মজুত ঘাটতি সতর্কতা (Insufficient Stock Warning)',
+  stock_warning_desc: 'নিম্নলিখিত পণ্যগুলির মোট মাসিক খরচ প্রারম্ভিক ও প্রাপ্ত মজুতের চেয়ে বেশি:',
+  stock_warning_shortfall: 'ঘাটতি',
+
+  // Quick Fill Bar
+  quick_fill_title: 'এক ক্লিকে উপস্থিতি পূরণ (Quick Fill)',
+  quick_fill_desc: 'সকল খোলা (Working) দিনের জন্য একই উপস্থিতি বসান:',
+  quick_fill_btn: 'সকল খোলা দিনে বসান',
+  quick_fill_clear_btn: 'সব মুছুন',
+  quick_fill_copied: 'সফলভাবে পূরণ করা হয়েছে',
+
+  // Daily Entry Table Columns & Headers
+  table_date: 'তারিখ',
+  table_day: 'বার',
+  table_status: 'অবস্থা',
+  table_group: 'গ্রুপ',
+  table_headcount_header: 'দৈনিক উপস্থিত সুবিধাভোগীর সংখ্যা',
+  table_received_header: 'আজকের প্রাপ্ত মজুত (Stock Received)',
+
+  // Headcount Categories
+  hc_pregnant: 'গর্ভবতী মহিলা',
+  hc_lactating: 'প্রসূতি মা',
+  hc_children_normal: 'শিশু (৬ মাস - ৩ বছর) সাধারণ',
+  hc_children_severe: 'শিশু (৬ মাস - ৩ বছর) অপুষ্ট/স্যাম',
+  hc_children_3to6_normal: 'শিশু (৩ বছর - ৬ বছর) সাধারণ',
+  hc_children_3to6_severe: 'শিশু (৩ বছর - ৬ বছর) অপুষ্ট/স্যাম',
+  hc_mothers_total: 'মোট মা',
+  hc_children_total: 'মোট শিশু',
+  hc_grand_total: 'সর্বমোট উপস্থিতি',
+
+  // Received Stock Columns
+  rec_rice: 'চাল প্রাপ্তি (কেজি)',
+  rec_dal: 'ডাল প্রাপ্তি (কেজি)',
+  rec_oil: 'তেল প্রাপ্তি (মিলি)',
+  rec_salt: 'নুন প্রাপ্তি (কেজি)',
+
+  // Table Summaries & Totals
+  table_monthly_total: 'মাসের মোট যোগফল',
+  table_working_days: 'মোট কার্যকরী দিন',
+  table_holidays_count: 'মোট ছুটির দিন',
+
+  // Form 1 Summary Card
+  form1_title: 'ফর্ম ১ সারসংক্ষেপ (খাদ্যশস্য ও পণ্য স্টক রেজিস্টার)',
+  form1_subtitle: 'চাল, ডাল, তেল ও নুন খরচ এবং অবশিষ্ট মজুত হিসাব',
+  form1_opening: 'প্রারম্ভিক মজুত',
+  form1_received: 'মোট প্রাপ্তি',
+  form1_total_stock: 'মোট সহজলভ্য মজুত',
+  form1_consumed: 'মোট মাসিক খরচ',
+  form1_closing: 'অবশিষ্ট মজুত (Closing Balance)',
+  form1_status_ok: 'মজুত পর্যাপ্ত',
+  form1_status_deficit: 'মজুত ঘাটতি',
+
+  // Form 2 Summary Card
+  form2_title: 'ফর্ম ২ সারসংক্ষেপ (ভাউচার ও কাঁচা বাজার খরচ)',
+  form2_subtitle: 'সবজি, আলু, ডিম ও ছাতু বাবদ মোট আর্থিক দাবির হিসাব',
+  form2_vegetables: 'সবজি',
+  form2_potato: 'আলু',
+  form2_egg: 'ডিম',
+  form2_chatu: 'ছাতু',
+  form2_total_mother_cost: 'মায়েদের মোট খরচ',
+  form2_total_child_cost: 'শিশুদের মোট খরচ',
+  form2_grand_total_claim: 'সর্বমোট আর্থিক দাবির পরিমাণ (Grand Total)',
+
+  // Centre Profile View
+  profile_title: 'অঙ্গনওয়াড়ি কেন্দ্রের বিবরণ ও প্রোফাইল',
+  profile_subtitle: 'বিলিং ভাউচার ও অফিসিয়াল রিপোর্টে প্রদর্শিত কেন্দ্রের তথ্য ও ব্যাংক অ্যাকাউন্ট।',
+  profile_badge_centre_no: 'কেন্দ্র নং: {no}',
+  profile_sec_centre: 'অঙ্গনওয়াড়ি কেন্দ্রের তথ্য',
+  profile_centre_name: 'কেন্দ্রের নাম (Centre Name)',
+  profile_centre_no: 'কেন্দ্র নম্বর (Centre No)',
+  profile_awc_code: '১১ সংখ্যার AWC কোড (11-Digit Code)',
+  profile_worker_name: 'কর্মীর নাম (Worker Name)',
+  profile_sec_admin: 'প্রশাসনিক বিবরণ',
+  profile_project_name: 'প্রকল্পের নাম (ICDS Project Name)',
+  profile_gram_panchayat: 'গ্রাম পঞ্চায়েত (Gram Panchayat)',
+  profile_block: 'ব্লক / পৌরসভা (Block / Municipality)',
+  profile_district: 'জেলা (District)',
+  profile_sec_bank: 'ব্যাংক ও রিইমবার্সমেন্ট অ্যাকাউন্ট',
+  profile_bank_name: 'ব্যাংকের নাম (Bank Name)',
+  profile_branch_name: 'শাখার নাম (Branch Name)',
+  profile_account_no: 'ব্যাংক অ্যাকাউন্ট নম্বর (Account Number)',
+  profile_ifsc_code: 'IFSC কোড (11 অক্ষরের কোড)',
+  profile_btn_reset: 'আগের তথ্য আনুন',
+  profile_btn_save: 'প্রোফাইল সংরক্ষণ করুন',
+  profile_saving: 'সংরক্ষণ হচ্ছে...',
+  profile_save_success: 'কেন্দ্রের বিবরণ সফলভাবে সংরক্ষিত হয়েছে।',
+  profile_guest_prompt_title: 'অঙ্গনওয়াড়ি কেন্দ্র প্রোফাইল',
+  profile_guest_prompt_desc: 'রেজিস্টার্ড কর্মীরা কেন্দ্রের তথ্য, ১১ ডিজিটের কোড ও ব্যাংক অ্যাকাউন্ট সংরক্ষণ করতে পারেন।',
+  profile_guest_note: 'গেস্ট মোডেও আপনি সরাসরি বিলিং এন্ট্রি ও লাইভ হিসাব করতে পারেন।',
+
+  // Monthly History View
+  history_title: 'মাসিক বিলিং খতিয়ান ও ইতিহাস',
+  history_subtitle: 'পূর্বে সংরক্ষিত বিলিং মাস দেখুন, পুনরায় খুলুন বা প্রয়োজন হলে মুছে ফেলুন।',
+  history_empty_title: 'এখনও কোনো সংরক্ষিত বিলিং মাস নেই',
+  history_empty_desc: 'বিলিং এন্ট্রি পেজে গিয়ে তথ্য পূরণ করে "মাস সংরক্ষণ করুন" বোতামে ক্লিক করুন।',
+  history_col_month: 'বিলিং মাস ও বছর',
+  history_col_working_days: 'কার্যকরী দিন',
+  history_col_total_attendance: 'মোট উপস্থিতি',
+  history_col_form1_rice: 'চাল খরচ (কেজি)',
+  history_col_form2_total: 'ফর্ম ২ মোট দাবি',
+  history_col_last_saved: 'সংরক্ষণের সময়',
+  history_col_actions: 'পদক্ষেপ',
+  history_btn_open: 'খুলুন',
+  history_btn_delete: 'মুছুন',
+  history_total_saved_months: 'মোট সংরক্ষিত মাস: {count} টি',
+
+  // Delete Month Modal
+  delete_modal_title: 'মাসিক রেকর্ড মুছে ফেলার নিশ্চিতকরণ',
+  delete_modal_warning: 'সতর্কতা: এই পদক্ষেপটি বাতিল করা যাবে না!',
+  delete_modal_desc: 'আপনি কি নিশ্চিত যে {month} {year} এর সমস্ত দৈনিক উপস্থিতি ও মজুত রেকর্ড স্থায়ীভাবে মুছে ফেলতে চান?',
+  delete_modal_btn_cancel: 'বাতিল করুন',
+  delete_modal_btn_confirm: 'হ্যাঁ, স্থায়ীভাবে মুছুন',
+  delete_modal_deleting: 'মুছে ফেলা হচ্ছে...',
+
+  // Unsaved Changes Modal / Prompt
+  unsaved_modal_title: 'সংরক্ষণ না করা পরিবর্তনের সতর্কতা',
+  unsaved_modal_desc: 'আপনার কিছু পরিবর্তন এখনও সংরক্ষিত হয়নি। পেজ পরিবর্তন করলে এই পরিবর্তনগুলি নষ্ট হয়ে যাবে। আপনি কি নিশ্চিত যে এগিয়ে যেতে চান?',
+  unsaved_modal_leave: 'পরিবর্তন বাদ দিয়ে এগিয়ে যান',
+  unsaved_modal_stay: 'এখানেই থাকুন ও সংরক্ষণ করুন',
+
+  // Authentication Modals
+  auth_login_title: 'অঙ্গনওয়াড়ি কর্মী লগইন',
+  auth_register_title: 'নতুন কর্মী রেজিস্ট্রেশন',
+  auth_otp_title: 'ইমেল ওটিপি (OTP) যাচাইকরণ',
+  auth_email: 'ইমেল ঠিকানা',
+  auth_password: 'পাসওয়ার্ড',
+  auth_name: 'সম্পূর্ণ নাম',
+  auth_otp_code: '৬ সংখ্যার ওটিপি কোড',
+  auth_otp_sent_to: 'আমরা আপনার এই ইমেলে ওটিপি পাঠিয়েছি: {email}',
+  auth_btn_login: 'লগইন করুন',
+  auth_btn_register: 'রেজিস্টার করুন',
+  auth_btn_verify: 'ওটিপি যাচাই করুন',
+  auth_btn_resend_otp: 'পুনরায় ওটিপি পাঠান',
+  auth_otp_resending: 'ওটিপি পাঠানো হচ্ছে...',
+  auth_switch_to_register: 'নতুন অ্যাকাউন্ট তৈরি করতে চান? এখানে রেজিস্টার করুন',
+  auth_switch_to_login: 'আগে থেকেই অ্যাকাউন্ট আছে? এখানে লগইন করুন',
+  auth_password_show: 'পাসওয়ার্ড দেখুন',
+  auth_password_hide: 'পাসওয়ার্ড লুকান',
+
+  // Generic & Validation Messages
+  val_invalid_number: 'সঠিক সংখ্যা প্রদান করুন',
+  val_required: 'এই ঘরটি পূরণ করা আবশ্যক',
+  val_ifsc_format: 'সঠিক ১১ সংখ্যার IFSC কোড দিন (যেমন SBIN0014090)',
+  toast_save_success: '{month} {year} এর রেকর্ড সফলভাবে সংরক্ষিত হয়েছে।',
+  toast_save_error: 'রেকর্ড সংরক্ষণ করা সম্ভব হয়নি। অনুগ্রহ করে পুনরায় চেষ্টা করুন।',
+  toast_delete_success: '{month} {year} এর রেকর্ড সফলভাবে মুছে ফেলা হয়েছে।',
+  loading: 'লোড হচ্ছে...',
+  status_saved: 'সংরক্ষিত',
+  status_unsaved: 'অসংরক্ষিত'
+};

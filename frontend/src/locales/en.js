@@ -1,0 +1,243 @@
+/**
+ * English Localization Dictionary.
+ * Fallback and secondary interface language for the Monthly Billing System (ICDS West Bengal).
+ */
+
+export const en = {
+  // App Header & Branding
+  app_title: 'Monthly Billing System',
+  app_subtitle: 'ICDS Anganwadi Centre Billing & Stock Register',
+  nav_workspace: 'Billing Workspace',
+  nav_history: 'Monthly History',
+  nav_profile: 'Centre Profile',
+  nav_guest_mode: 'Guest Mode',
+  nav_login: 'Log In / Register',
+  nav_logout: 'Log Out',
+  lang_switcher_label: 'Language',
+  digit_switcher_label: 'Digits',
+  lang_bn: 'বাংলা',
+  lang_en: 'English',
+  digit_en: '123 (English Digits)',
+  digit_bn: '১২৩ (Bengali Digits)',
+
+  // Months
+  month_1: 'January',
+  month_2: 'February',
+  month_3: 'March',
+  month_4: 'April',
+  month_5: 'May',
+  month_6: 'June',
+  month_7: 'July',
+  month_8: 'August',
+  month_9: 'September',
+  month_10: 'October',
+  month_11: 'November',
+  month_12: 'December',
+
+  // Days of Week
+  day_0: 'Sunday',
+  day_1: 'Monday',
+  day_2: 'Tuesday',
+  day_3: 'Wednesday',
+  day_4: 'Thursday',
+  day_5: 'Friday',
+  day_6: 'Saturday',
+  day_short_0: 'Sun',
+  day_short_1: 'Mon',
+  day_short_2: 'Tue',
+  day_short_3: 'Wed',
+  day_short_4: 'Thu',
+  day_short_5: 'Fri',
+  day_short_6: 'Sat',
+
+  // Statuses & Day Types
+  status_working: 'WORKING',
+  status_holiday: 'HOLIDAY',
+  status_sunday: 'SUNDAY',
+  group_1: 'Group 1',
+  group_2: 'Group 2',
+  group_1_desc: 'Mon, Wed, Fri (Potato + Egg + Chatu)',
+  group_2_desc: 'Tue, Thu, Sat (Veg + Potato + Egg + Dal)',
+  sunday_working_note: 'Working Sunday follows Group 2 schedule',
+
+  // Month Configuration Bar
+  config_month: 'Month',
+  config_year: 'Year',
+  config_rate_status: 'Rate Status',
+  config_rate_current: 'Current Rates',
+  config_rate_previous: 'Previous Rates',
+  config_rate_current_desc: 'Current approved official billing rates',
+  config_rate_previous_desc: 'Previous revised billing rates',
+  config_load_month: 'Change Month',
+  config_history_btn: 'History',
+  config_save_month: 'Save Month',
+  config_saving: 'Saving...',
+  config_print_form1: 'Print Form 1',
+  config_print_form2: 'Print Form 2',
+  config_unsaved_warning: 'You have unsaved changes!',
+  config_prev_month: 'Previous Month',
+  config_next_month: 'Next Month',
+
+  // Opening Stock Panel
+  stock_panel_title: 'Opening Stock for Month',
+  stock_rice: 'Rice',
+  stock_dal: 'Dal',
+  stock_oil: 'Oil',
+  stock_salt: 'Salt',
+  unit_kg: 'kg',
+  unit_ml: 'ml',
+  unit_grams: 'g',
+  unit_pcs: 'pcs',
+  unit_rupee: '₹',
+
+  // Stock Warning Banner
+  stock_warning_title: 'Insufficient Stock Warning',
+  stock_warning_desc: 'Monthly consumption exceeds available opening stock plus received quantities for:',
+  stock_warning_shortfall: 'Shortfall',
+
+  // Quick Fill Bar
+  quick_fill_title: 'Quick Fill Attendance',
+  quick_fill_desc: 'Apply uniform headcount to all working days:',
+  quick_fill_btn: 'Fill All Working Days',
+  quick_fill_clear_btn: 'Clear All',
+  quick_fill_copied: 'Successfully applied to working days',
+
+  // Daily Entry Table Columns & Headers
+  table_date: 'Date',
+  table_day: 'Day',
+  table_status: 'Status',
+  table_group: 'Group',
+  table_headcount_header: 'Daily Beneficiary Headcount',
+  table_received_header: 'Stock Received Today',
+
+  // Headcount Categories
+  hc_pregnant: 'Pregnant Mothers',
+  hc_lactating: 'Lactating Mothers',
+  hc_children_normal: 'Children (6m-3y) Normal',
+  hc_children_severe: 'Children (6m-3y) Severe/SAM',
+  hc_children_3to6_normal: 'Children (3y-6y) Normal',
+  hc_children_3to6_severe: 'Children (3y-6y) Severe/SAM',
+  hc_mothers_total: 'Total Mothers',
+  hc_children_total: 'Total Children',
+  hc_grand_total: 'Grand Total Attendance',
+
+  // Received Stock Columns
+  rec_rice: 'Rice Rec. (kg)',
+  rec_dal: 'Dal Rec. (kg)',
+  rec_oil: 'Oil Rec. (ml)',
+  rec_salt: 'Salt Rec. (kg)',
+
+  // Table Summaries & Totals
+  table_monthly_total: 'Monthly Totals',
+  table_working_days: 'Total Working Days',
+  table_holidays_count: 'Total Holidays',
+
+  // Form 1 Summary Card
+  form1_title: 'Form 1 Summary (Foodgrain & Stock Register)',
+  form1_subtitle: 'Rice, Dal, Oil & Salt consumption and closing balance',
+  form1_opening: 'Opening Stock',
+  form1_received: 'Total Received',
+  form1_total_stock: 'Total Available',
+  form1_consumed: 'Total Consumed',
+  form1_closing: 'Closing Balance',
+  form1_status_ok: 'Stock Sufficient',
+  form1_status_deficit: 'Stock Deficit',
+
+  // Form 2 Summary Card
+  form2_title: 'Form 2 Summary (Voucher & Market Costs)',
+  form2_subtitle: 'Vegetables, Potato, Egg & Chatu monetary claims',
+  form2_vegetables: 'Vegetables',
+  form2_potato: 'Potato',
+  form2_egg: 'Egg',
+  form2_chatu: 'Chatu',
+  form2_total_mother_cost: 'Mothers Total Cost',
+  form2_total_child_cost: 'Children Total Cost',
+  form2_grand_total_claim: 'Grand Total Monetary Claim',
+
+  // Centre Profile View
+  profile_title: 'Anganwadi Centre Profile',
+  profile_subtitle: 'Configure centre hierarchy and bank reimbursement details for official billing reports.',
+  profile_badge_centre_no: 'Centre No: {no}',
+  profile_sec_centre: 'Anganwadi Centre Details',
+  profile_centre_name: 'Centre Name',
+  profile_centre_no: 'Centre Number',
+  profile_awc_code: '11-Digit AWC Code',
+  profile_worker_name: 'Anganwadi Worker Name',
+  profile_sec_admin: 'Administrative Hierarchy',
+  profile_project_name: 'ICDS Project Name',
+  profile_gram_panchayat: 'Gram Panchayat (GP)',
+  profile_block: 'Block / Municipality',
+  profile_district: 'District',
+  profile_sec_bank: 'Bank & Reimbursement Account',
+  profile_bank_name: 'Bank Name',
+  profile_branch_name: 'Branch Name',
+  profile_account_no: 'Bank Account Number',
+  profile_ifsc_code: 'IFSC Code (11-character code)',
+  profile_btn_reset: 'Reset Changes',
+  profile_btn_save: 'Save Profile',
+  profile_saving: 'Saving Profile...',
+  profile_save_success: 'Centre profile saved successfully.',
+  profile_guest_prompt_title: 'Anganwadi Centre Profile',
+  profile_guest_prompt_desc: 'Registered Anganwadi workers can save centre details, official AWC code, and bank details.',
+  profile_guest_note: 'Guest mode remains fully active — you can continue entering data and previewing calculations without a profile.',
+
+  // Monthly History View
+  history_title: 'Monthly Billing History',
+  history_subtitle: 'View, reopen, or safely delete previously saved monthly billing records.',
+  history_empty_title: 'No saved billing months found',
+  history_empty_desc: 'Enter your monthly billing records in the Billing Workspace and click "Save Month".',
+  history_col_month: 'Billing Month & Year',
+  history_col_working_days: 'Working Days',
+  history_col_total_attendance: 'Total Attendance',
+  history_col_form1_rice: 'Rice Consumed (kg)',
+  history_col_form2_total: 'Form 2 Claim',
+  history_col_last_saved: 'Last Saved',
+  history_col_actions: 'Actions',
+  history_btn_open: 'Open',
+  history_btn_delete: 'Delete',
+  history_total_saved_months: 'Total Saved Months: {count}',
+
+  // Delete Month Modal
+  delete_modal_title: 'Confirm Month Deletion',
+  delete_modal_warning: 'Warning: This action cannot be undone!',
+  delete_modal_desc: 'Are you sure you want to permanently delete all attendance and stock records for {month} {year}?',
+  delete_modal_btn_cancel: 'Cancel',
+  delete_modal_btn_confirm: 'Yes, Delete Permanently',
+  delete_modal_deleting: 'Deleting...',
+
+  // Unsaved Changes Modal / Prompt
+  unsaved_modal_title: 'Unsaved Changes Warning',
+  unsaved_modal_desc: 'You have unsaved changes that will be lost if you leave this page. Are you sure you want to proceed?',
+  unsaved_modal_leave: 'Leave Without Saving',
+  unsaved_modal_stay: 'Stay & Save Changes',
+
+  // Authentication Modals
+  auth_login_title: 'Anganwadi Worker Login',
+  auth_register_title: 'New Worker Registration',
+  auth_otp_title: 'Email OTP Verification',
+  auth_email: 'Email Address',
+  auth_password: 'Password',
+  auth_name: 'Full Name',
+  auth_otp_code: '6-Digit OTP Code',
+  auth_otp_sent_to: 'We sent a 6-digit verification code to: {email}',
+  auth_btn_login: 'Log In',
+  auth_btn_register: 'Register',
+  auth_btn_verify: 'Verify OTP',
+  auth_btn_resend_otp: 'Resend OTP',
+  auth_otp_resending: 'Resending OTP...',
+  auth_switch_to_register: "Don't have an account? Register here",
+  auth_switch_to_login: 'Already have an account? Log in here',
+  auth_password_show: 'Show password',
+  auth_password_hide: 'Hide password',
+
+  // Generic & Validation Messages
+  val_invalid_number: 'Please enter a valid number',
+  val_required: 'This field is required',
+  val_ifsc_format: 'Invalid IFSC code format (e.g. SBIN0014090)',
+  toast_save_success: 'Billing month for {month} {year} saved successfully.',
+  toast_save_error: 'Failed to save billing month. Please try again.',
+  toast_delete_success: 'Billing month for {month} {year} deleted successfully.',
+  loading: 'Loading...',
+  status_saved: 'Saved',
+  status_unsaved: 'Unsaved'
+};

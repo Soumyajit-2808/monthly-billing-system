@@ -323,6 +323,8 @@ router.get("/profile", authenticateToken, async (req, res) => {
 				p.bank_name,
 				p.branch_name,
 				p.ifsc_code,
+				COALESCE(p.language_preference, 'bn') AS language_preference,
+				COALESCE(p.digit_preference, 'en') AS digit_preference,
 				p.updated_at
 			FROM users u
 			LEFT JOIN user_profiles p ON u.id = p.user_id
@@ -364,9 +366,74 @@ router.put("/profile", authenticateToken, async (req, res) => {
 		bank_name,
 		branch_name,
 		ifsc_code,
+		language_preference,
+		digit_preference,
 	} = req.body;
 
+	if (language_preference !== undefined && !["bn", "en"].includes(language_preference)) {
+		return res.status(400).json({
+			status: "error",
+			message: "Invalid language preference. Allowed: 'bn', 'en'",
+		});
+	}
+
+	if (digit_preference !== undefined && !["en", "bn"].includes(digit_preference)) {
+		return res.status(400).json({
+			status: "error",
+			message: "Invalid digit preference. Allowed: 'en', 'bn'",
+		});
+	}
+
 	try {
+		const existingRes = await pool.query(
+			"SELECT * FROM user_profiles WHERE user_id = $1",
+			[req.user.userId],
+		);
+		const existing = existingRes.rows[0];
+
+		const finalCentreName = req.body.hasOwnProperty("centre_name")
+			? centre_name
+			: (existing?.centre_name ?? null);
+		const finalCentreNo = req.body.hasOwnProperty("centre_no")
+			? centre_no
+			: (existing?.centre_no ?? null);
+		const finalAwcCode = req.body.hasOwnProperty("awc_code")
+			? awc_code
+			: (existing?.awc_code ?? null);
+		const finalWorkerName = req.body.hasOwnProperty("worker_name")
+			? worker_name
+			: (existing?.worker_name ?? null);
+		const finalProjectName = req.body.hasOwnProperty("project_name")
+			? project_name
+			: (existing?.project_name ?? null);
+		const finalGramPanchayat = req.body.hasOwnProperty("gram_panchayat")
+			? gram_panchayat
+			: (existing?.gram_panchayat ?? null);
+		const finalBlock = req.body.hasOwnProperty("block")
+			? block
+			: (existing?.block ?? null);
+		const finalDistrict = req.body.hasOwnProperty("district")
+			? district
+			: (existing?.district ?? null);
+		const finalBankAccountNumber = req.body.hasOwnProperty("bank_account_number")
+			? bank_account_number
+			: (existing?.bank_account_number ?? null);
+		const finalBankName = req.body.hasOwnProperty("bank_name")
+			? bank_name
+			: (existing?.bank_name ?? null);
+		const finalBranchName = req.body.hasOwnProperty("branch_name")
+			? branch_name
+			: (existing?.branch_name ?? null);
+		const finalIfscCode = req.body.hasOwnProperty("ifsc_code")
+			? ifsc_code
+			: (existing?.ifsc_code ?? null);
+		const finalLanguagePreference = req.body.hasOwnProperty("language_preference")
+			? language_preference
+			: (existing?.language_preference ?? "bn");
+		const finalDigitPreference = req.body.hasOwnProperty("digit_preference")
+			? digit_preference
+			: (existing?.digit_preference ?? "en");
+
 		const result = await pool.query(
 			`INSERT INTO user_profiles (
 				user_id,
@@ -382,9 +449,11 @@ router.put("/profile", authenticateToken, async (req, res) => {
 				bank_name,
 				branch_name,
 				ifsc_code,
+				language_preference,
+				digit_preference,
 				updated_at
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CURRENT_TIMESTAMP)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CURRENT_TIMESTAMP)
 			ON CONFLICT (user_id)
 			DO UPDATE SET
 				centre_name = EXCLUDED.centre_name,
@@ -399,22 +468,26 @@ router.put("/profile", authenticateToken, async (req, res) => {
 				bank_name = EXCLUDED.bank_name,
 				branch_name = EXCLUDED.branch_name,
 				ifsc_code = EXCLUDED.ifsc_code,
+				language_preference = EXCLUDED.language_preference,
+				digit_preference = EXCLUDED.digit_preference,
 				updated_at = CURRENT_TIMESTAMP
 			RETURNING *`,
 			[
 				req.user.userId,
-				centre_name ?? null,
-				centre_no ?? null,
-				awc_code ?? null,
-				worker_name ?? null,
-				project_name ?? null,
-				gram_panchayat ?? null,
-				block ?? null,
-				district ?? null,
-				bank_account_number ?? null,
-				bank_name ?? null,
-				branch_name ?? null,
-				ifsc_code ?? null,
+				finalCentreName,
+				finalCentreNo,
+				finalAwcCode,
+				finalWorkerName,
+				finalProjectName,
+				finalGramPanchayat,
+				finalBlock,
+				finalDistrict,
+				finalBankAccountNumber,
+				finalBankName,
+				finalBranchName,
+				finalIfscCode,
+				finalLanguagePreference,
+				finalDigitPreference,
 			],
 		);
 
