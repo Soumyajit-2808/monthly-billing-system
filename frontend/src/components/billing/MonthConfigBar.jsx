@@ -1,5 +1,5 @@
 import React from 'react';
-import { MONTH_NAMES } from '../../utils/calendar';
+import { useLocale } from '../../context/LocaleContext';
 import {
   Save,
   RotateCcw,
@@ -32,6 +32,8 @@ export const MonthConfigBar = ({
   isDirty,
   isAuthenticated,
 }) => {
+  const { t, getMonthName, formatDigits } = useLocale();
+
   const currentYear = new Date().getFullYear();
   const yearOptions = [];
   for (let y = currentYear - 3; y <= currentYear + 4; y++) {
@@ -47,7 +49,7 @@ export const MonthConfigBar = ({
             type="button"
             className="btn btn-outline btn-sm"
             onClick={() => onNavigateMonth && onNavigateMonth(-1)}
-            title="Go to Previous Month"
+            title={t('config_prev_month')}
             style={{ padding: '0.45rem 0.55rem', height: '38px' }}
           >
             <ChevronLeft size={16} />
@@ -56,7 +58,7 @@ export const MonthConfigBar = ({
 
         <div>
           <label htmlFor="config-month" style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', display: 'block', marginBottom: '0.25rem' }}>
-            Month
+            {t('config_month')}
           </label>
           <select
             id="config-month"
@@ -64,9 +66,9 @@ export const MonthConfigBar = ({
             value={month}
             onChange={(e) => onMonthChange(Number(e.target.value))}
           >
-            {MONTH_NAMES.map((name, idx) => (
+            {Array.from({ length: 12 }, (_, idx) => (
               <option key={idx + 1} value={idx + 1}>
-                {name} ({idx + 1})
+                {getMonthName(idx + 1)} ({formatDigits(idx + 1)})
               </option>
             ))}
           </select>
@@ -74,7 +76,7 @@ export const MonthConfigBar = ({
 
         <div>
           <label htmlFor="config-year" style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', display: 'block', marginBottom: '0.25rem' }}>
-            Year
+            {t('config_year')}
           </label>
           <select
             id="config-year"
@@ -84,7 +86,7 @@ export const MonthConfigBar = ({
           >
             {yearOptions.map((y) => (
               <option key={y} value={y}>
-                {y}
+                {formatDigits(y)}
               </option>
             ))}
           </select>
@@ -96,7 +98,7 @@ export const MonthConfigBar = ({
             type="button"
             className="btn btn-outline btn-sm"
             onClick={() => onNavigateMonth && onNavigateMonth(1)}
-            title="Go to Next Month"
+            title={t('config_next_month')}
             style={{ padding: '0.45rem 0.55rem', height: '38px' }}
           >
             <ChevronRight size={16} />
@@ -105,7 +107,7 @@ export const MonthConfigBar = ({
 
         <div>
           <label htmlFor="config-rate-status" style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', display: 'block', marginBottom: '0.25rem' }}>
-            Rate Status
+            {t('config_rate_status')}
           </label>
           <select
             id="config-rate-status"
@@ -113,8 +115,8 @@ export const MonthConfigBar = ({
             value={rateStatus}
             onChange={(e) => onRateStatusChange(e.target.value)}
           >
-            <option value="CURRENT">Current Rates (Standard)</option>
-            <option value="PREVIOUS">Previous Rates</option>
+            <option value="CURRENT">{t('config_rate_current')}</option>
+            <option value="PREVIOUS">{t('config_rate_previous')}</option>
           </select>
         </div>
 
@@ -123,24 +125,24 @@ export const MonthConfigBar = ({
           {isSaved ? (
             <span className="badge badge-auth" title={`Saved in database (Month ID: ${currentMonthId})`}>
               <CheckCircle2 size={12} />
-              <span>Saved Month</span>
+              <span>{t('status_saved')}</span>
             </span>
           ) : isAuthenticated ? (
             <span className="badge badge-guest" title="Draft bill not yet saved to database">
               <FileText size={12} />
-              <span>Draft Bill</span>
+              <span>{t('status_unsaved')}</span>
             </span>
           ) : (
             <span className="badge badge-guest" title="Guest mode calculation active">
               <Tag size={12} />
-              <span>Guest Mode</span>
+              <span>{t('nav_guest_mode')}</span>
             </span>
           )}
 
           {isDirty && (
-            <span className="badge badge-holiday" title="You have unsaved changes in this month">
+            <span className="badge badge-holiday" title={t('config_unsaved_warning')}>
               <AlertCircle size={12} />
-              <span>Unsaved Changes</span>
+              <span>{t('config_unsaved_warning')}</span>
             </span>
           )}
         </div>
@@ -151,20 +153,20 @@ export const MonthConfigBar = ({
           type="button"
           className={`btn btn-sm ${isQuickFillOpen ? 'btn-primary' : 'btn-outline'}`}
           onClick={onToggleQuickFill}
-          title="Quick-fill typical daily headcounts across all working days"
+          title={t('quick_fill_desc')}
         >
           <Zap size={15} />
-          <span>Quick Fill Days</span>
+          <span>{t('quick_fill_title')}</span>
         </button>
 
         <button
           type="button"
           className="btn btn-outline btn-sm"
           onClick={onResetMonth}
-          title="Reset all days to default"
+          title={t('profile_btn_reset')}
         >
           <RotateCcw size={15} />
-          <span>Reset</span>
+          <span>{t('profile_btn_reset')}</span>
         </button>
 
         {/* Delete Month (When authenticated and saved) */}
@@ -174,10 +176,10 @@ export const MonthConfigBar = ({
             className="btn btn-outline btn-sm"
             style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger-border)' }}
             onClick={onDeleteMonth}
-            title="Delete this saved month"
+            title={t('history_btn_delete')}
           >
             <Trash2 size={15} />
-            <span>Delete</span>
+            <span>{t('history_btn_delete')}</span>
           </button>
         )}
 
@@ -187,10 +189,10 @@ export const MonthConfigBar = ({
             className="btn btn-primary btn-sm"
             onClick={onSaveMonth}
             disabled={isSaving}
-            title="Save complete month to database"
+            title={t('config_save_month')}
           >
             <Save size={15} />
-            <span>{isSaving ? 'Saving...' : isSaved ? 'Update Saved Bill' : 'Save Month'}</span>
+            <span>{isSaving ? t('config_saving') : t('config_save_month')}</span>
           </button>
         )}
       </div>

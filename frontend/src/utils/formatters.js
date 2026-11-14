@@ -9,8 +9,7 @@ export const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭'
 
 export const BN_TO_EN_MAP = {
   '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4',
-  '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9',
-  '৷': '.', '।': '.'
+  '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9'
 };
 
 export const EN_TO_BN_MAP = {
@@ -31,7 +30,7 @@ export function toBengaliDigits(input) {
  */
 export function toEnglishDigits(input) {
   if (input === null || input === undefined) return '';
-  return String(input).replace(/[০-৯৷।]/g, (d) => BN_TO_EN_MAP[d] ?? d);
+  return String(input).replace(/[০-৯]/g, (d) => BN_TO_EN_MAP[d] ?? d);
 }
 
 /**

@@ -1,8 +1,10 @@
 import React from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { formatQty } from '../../utils/formatters';
+import { useLocale } from '../../context/LocaleContext';
 
 export const StockWarningBanner = ({ stockWarnings = [], hasStockWarnings = false }) => {
+  const { t, formatQty } = useLocale();
+
   if (!hasStockWarnings || stockWarnings.length === 0) return null;
 
   return (
@@ -10,21 +12,27 @@ export const StockWarningBanner = ({ stockWarnings = [], hasStockWarnings = fals
       <AlertTriangle size={20} style={{ color: '#dc2626', flexShrink: 0, marginTop: '2px' }} />
       <div>
         <strong style={{ fontSize: '0.9375rem', display: 'block', marginBottom: '0.25rem' }}>
-          Negative Stock Balance Detected:
+          {t('stock_warning_title')}
         </strong>
         <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
-          Total consumption exceeds available stock (opening stock + received quantities). Please review your opening stock balance or entered receipts:
+          {t('stock_warning_desc')}
         </p>
         <ul style={{ paddingLeft: '1.25rem', fontSize: '0.8125rem' }}>
-          {stockWarnings.map((w, idx) => (
-            <li key={idx} style={{ marginBottom: '0.2rem' }}>
-              <strong>{w.commodity.toUpperCase()}</strong>: Remaining balance is{' '}
-              <span style={{ fontWeight: 700, color: '#dc2626' }}>
-                {formatQty(w.remaining)} {w.commodity === 'oil' ? 'ml' : 'kg'}
-              </span>{' '}
-              (Opening: {formatQty(w.opening)}, Received: {formatQty(w.received)}, Used: {formatQty(w.used)})
-            </li>
-          ))}
+          {stockWarnings.map((w, idx) => {
+            const commodityKey = `stock_${w.commodity.toLowerCase()}`;
+            const commodityLabel = t(commodityKey) || w.commodity.toUpperCase();
+            const unit = w.commodity.toLowerCase() === 'oil' ? t('unit_ml') : t('unit_kg');
+
+            return (
+              <li key={idx} style={{ marginBottom: '0.2rem' }}>
+                <strong>{commodityLabel}</strong>: {t('form1_closing')}{' '}
+                <span style={{ fontWeight: 700, color: '#dc2626' }}>
+                  {formatQty(w.remaining)} {unit}
+                </span>{' '}
+                ({t('form1_opening')}: {formatQty(w.opening)}, {t('form1_received')}: {formatQty(w.received)}, {t('form1_consumed')}: {formatQty(w.used)})
+              </li>
+            );
+          })}
         </ul>
       </div>
     </div>

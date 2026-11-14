@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLocale } from '../../context/LocaleContext';
 import { holidaysApi } from '../../api/holidays.api';
 import { monthsApi } from '../../api/months.api';
 import { billingApi } from '../../api/billing.api';
-import { createInitialDailyRecords, getDaysInMonth, MONTH_NAMES } from '../../utils/calendar';
+import { createInitialDailyRecords, getDaysInMonth } from '../../utils/calendar';
 import { MonthConfigBar } from './MonthConfigBar';
 import { OpeningStockPanel } from './OpeningStockPanel';
 import { QuickFillBar } from './QuickFillBar';
@@ -22,6 +23,7 @@ export const BillingWorkspace = ({
   onDirtyChange,
 }) => {
   const { isAuthenticated, isGuest } = useAuth();
+  const { t, getMonthName, formatDigits } = useLocale();
 
   // Current Calendar state
   const today = new Date();
@@ -310,9 +312,7 @@ export const BillingWorkspace = ({
   const handleMonthChange = (newMonth) => {
     if (newMonth === month) return;
     if (isDirty) {
-      const confirmSwitch = window.confirm(
-        `You have unsaved changes in ${MONTH_NAMES[month - 1]} ${year}. Are you sure you want to discard them and switch to ${MONTH_NAMES[newMonth - 1]} ${year}?`
-      );
+      const confirmSwitch = window.confirm(t('unsaved_modal_desc'));
       if (!confirmSwitch) return;
     }
     setMonth(newMonth);
@@ -323,9 +323,7 @@ export const BillingWorkspace = ({
   const handleYearChange = (newYear) => {
     if (newYear === year) return;
     if (isDirty) {
-      const confirmSwitch = window.confirm(
-        `You have unsaved changes in ${MONTH_NAMES[month - 1]} ${year}. Are you sure you want to discard them and switch to ${MONTH_NAMES[month - 1]} ${newYear}?`
-      );
+      const confirmSwitch = window.confirm(t('unsaved_modal_desc'));
       if (!confirmSwitch) return;
     }
     setYear(newYear);
@@ -345,9 +343,7 @@ export const BillingWorkspace = ({
     }
 
     if (isDirty) {
-      const confirmSwitch = window.confirm(
-        `You have unsaved changes in ${MONTH_NAMES[month - 1]} ${year}. Are you sure you want to discard them and switch to ${MONTH_NAMES[nextM - 1]} ${nextY}?`
-      );
+      const confirmSwitch = window.confirm(t('unsaved_modal_desc'));
       if (!confirmSwitch) return;
     }
 
@@ -360,15 +356,13 @@ export const BillingWorkspace = ({
   // 9. Reset Month to Defaults
   const handleResetMonth = () => {
     if (isDirty) {
-      const confirmReset = window.confirm(
-        'Are you sure you want to reset all entries for this month? Any unsaved changes will be lost.'
-      );
+      const confirmReset = window.confirm(t('unsaved_modal_desc'));
       if (!confirmReset) return;
     }
     setOpeningStock({ rice: 0, dal: 0, oil: 0, salt: 0 });
     setDailyRecords(createInitialDailyRecords(year, month, holidays));
     setIsDirty(false);
-    setStatusFeedback({ type: 'info', message: 'Month entries reset to defaults.' });
+    setStatusFeedback({ type: 'info', message: t('profile_btn_reset') });
   };
 
   // 10. Delete Current Month (Authenticated)
@@ -382,7 +376,10 @@ export const BillingWorkspace = ({
       if (res?.status === 'ok') {
         setStatusFeedback({
           type: 'info',
-          message: `Billing records for ${MONTH_NAMES[month - 1]} ${year} deleted successfully.`,
+          message: t('toast_delete_success', {
+            month: getMonthName(month),
+            year: formatDigits(year),
+          }),
         });
         setCurrentMonthId(null);
         setShowDeleteModal(false);
@@ -409,6 +406,33 @@ export const BillingWorkspace = ({
   const handleSaveMonth = async () => {
     if (!isAuthenticated) {
       onOpenAuthModal();
+      return;
+    }
+
+    // Check for any invalid numeric input in openingStock or dailyRecords
+    const hasInvalidStock = Object.values(openingStock).some(
+      (val) => typeof val === 'number' && Number.isNaN(val)
+    );
+    const hasInvalidDaily = dailyRecords.some((r) =>
+      [
+        r.pregnant_mothers,
+        r.lactating_mothers,
+        r.boys_6m_3y,
+        r.girls_6m_3y,
+        r.boys_3y_6y,
+        r.girls_3y_6y,
+        r.rice_received,
+        r.dal_received,
+        r.oil_received,
+        r.salt_received,
+      ].some((val) => typeof val === 'number' && Number.isNaN(val))
+    );
+
+    if (hasInvalidStock || hasInvalidDaily) {
+      setStatusFeedback({
+        type: 'danger',
+        message: t('val_invalid_number'),
+      });
       return;
     }
 
@@ -492,7 +516,10 @@ export const BillingWorkspace = ({
         setIsDirty(false);
         setStatusFeedback({
           type: 'info',
-          message: `Month ${month}/${year} and all ${dailyRecords.length} daily records saved successfully.`,
+          message: t('toast_save_success', {
+            month: getMonthName(month),
+            year: formatDigits(year),
+          }),
         });
       } else {
         throw new Error(batchRes?.message || 'Failed to save daily records batch');
@@ -500,7 +527,7 @@ export const BillingWorkspace = ({
     } catch (err) {
       setStatusFeedback({
         type: 'danger',
-        message: err.message || 'Error saving month data. Please try again.',
+        message: err.message || t('toast_save_error'),
       });
     } finally {
       setIsSaving(false);

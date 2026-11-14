@@ -1,16 +1,18 @@
 import React from 'react';
-import { formatCurrency } from '../../utils/formatters';
+import { useLocale } from '../../context/LocaleContext';
 import { IndianRupee, Tag } from 'lucide-react';
 
 export const Form2SummaryCard = ({ form2Summary, rateStatus = 'CURRENT' }) => {
+  const { t, formatCurrency } = useLocale();
+
   if (!form2Summary) return null;
 
   // Form 2 claims strictly: Vegetables, Potato, Egg, Chatu. (Dal belongs to Form 1 only!)
   const items = [
-    { label: 'Vegetables (শাকসবজি)', value: form2Summary.vegetables },
-    { label: 'Potato (আলু)', value: form2Summary.potato },
-    { label: 'Egg (ডিম)', value: form2Summary.egg },
-    { label: 'Chatu (ছাতু)', value: form2Summary.chatu },
+    { label: t('form2_vegetables'), value: form2Summary.vegetables },
+    { label: t('form2_potato'), value: form2Summary.potato },
+    { label: t('form2_egg'), value: form2Summary.egg },
+    { label: t('form2_chatu'), value: form2Summary.chatu },
   ];
 
   const grandTotal = form2Summary.total ?? 0;
@@ -21,20 +23,20 @@ export const Form2SummaryCard = ({ form2Summary, rateStatus = 'CURRENT' }) => {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <IndianRupee size={18} style={{ color: 'var(--color-primary)' }} />
           <h3 className="card-title" style={{ fontSize: '1rem', marginBottom: 0 }}>
-            Form 2: Monetary Claim Summary
+            {t('form2_title')}
           </h3>
         </div>
         <span className="badge badge-guest" style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
           <Tag size={11} />
-          <span>{rateStatus} RATES</span>
+          <span>{rateStatus === 'CURRENT' ? t('config_rate_current') : t('config_rate_previous')}</span>
         </span>
       </div>
 
       <table className="summary-table">
         <thead>
           <tr>
-            <th>Expense Category</th>
-            <th style={{ textAlign: 'right' }}>Claim Amount</th>
+            <th>{t('form2_subtitle')}</th>
+            <th style={{ textAlign: 'right' }}>{t('form2_grand_total_claim')}</th>
           </tr>
         </thead>
         <tbody>
@@ -52,10 +54,10 @@ export const Form2SummaryCard = ({ form2Summary, rateStatus = 'CURRENT' }) => {
       <div className="form2-total-box">
         <div>
           <span style={{ fontSize: '0.8125rem', opacity: 0.9, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Total Monetary Claim (মোট বিল)
+            {t('form2_grand_total_claim')}
           </span>
           <div style={{ fontSize: '0.75rem', opacity: 0.8 }}>
-            (Veg + Potato + Egg + Chatu)
+            ({t('form2_vegetables')} + {t('form2_potato')} + {t('form2_egg')} + {t('form2_chatu')})
           </div>
         </div>
         <div style={{ fontSize: '1.5rem', fontWeight: 800 }}>

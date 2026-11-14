@@ -1,15 +1,17 @@
 import React from 'react';
-import { formatQty } from '../../utils/formatters';
+import { useLocale } from '../../context/LocaleContext';
 import { Package, AlertTriangle } from 'lucide-react';
 
 export const Form1SummaryCard = ({ form1Summary, openingStock = {}, dailyRecords = [] }) => {
+  const { t, formatQty } = useLocale();
+
   if (!form1Summary) return null;
 
   const commodities = [
-    { key: 'rice', label: 'Rice (চাল)', unit: 'kg' },
-    { key: 'dal', label: 'Dal (ডাল)', unit: 'kg' },
-    { key: 'oil', label: 'Mustard Oil (তেল)', unit: 'ml' },
-    { key: 'salt', label: 'Salt (লবণ)', unit: 'kg' },
+    { key: 'rice', label: t('stock_rice'), unit: t('unit_kg') },
+    { key: 'dal', label: t('stock_dal'), unit: t('unit_kg') },
+    { key: 'oil', label: t('stock_oil'), unit: t('unit_ml') },
+    { key: 'salt', label: t('stock_salt'), unit: t('unit_kg') },
   ];
 
   return (
@@ -18,11 +20,11 @@ export const Form1SummaryCard = ({ form1Summary, openingStock = {}, dailyRecords
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <Package size={18} style={{ color: 'var(--color-primary)' }} />
           <h3 className="card-title" style={{ fontSize: '1rem', marginBottom: 0 }}>
-            Form 1: Stock Register Summary
+            {t('form1_title')}
           </h3>
         </div>
         <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-          Calculated via backend API
+          {t('form1_subtitle')}
         </span>
       </div>
 
@@ -30,12 +32,12 @@ export const Form1SummaryCard = ({ form1Summary, openingStock = {}, dailyRecords
         <table className="summary-table">
           <thead>
             <tr>
-              <th>Commodity</th>
-              <th>Opening</th>
-              <th>Received</th>
-              <th>Total Available</th>
-              <th>Consumed / Used</th>
-              <th>Remaining Balance</th>
+              <th>{t('stock_panel_title')}</th>
+              <th>{t('form1_opening')}</th>
+              <th>{t('form1_received')}</th>
+              <th>{t('form1_total_stock')}</th>
+              <th>{t('form1_consumed')}</th>
+              <th>{t('form1_closing')}</th>
             </tr>
           </thead>
           <tbody>
@@ -58,7 +60,7 @@ export const Form1SummaryCard = ({ form1Summary, openingStock = {}, dailyRecords
                   <td style={{ fontWeight: 600, color: '#1e3a8a' }}>{formatQty(used)} {unit}</td>
                   <td>
                     {isNegative ? (
-                      <span className="summary-value-danger" title="Remaining stock cannot be negative. Check opening balance or received quantity.">
+                      <span className="summary-value-danger" title={t('stock_warning_title')}>
                         <AlertTriangle size={12} style={{ display: 'inline', marginRight: '3px' }} />
                         {formatQty(remaining)} {unit}
                       </span>

@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLocale } from '../../context/LocaleContext';
 import { monthsApi } from '../../api/months.api';
-import { MONTH_NAMES } from '../../utils/calendar';
-import { formatQty } from '../../utils/formatters';
 import { DeleteMonthModal } from './DeleteMonthModal';
 import {
   History,
@@ -15,11 +14,12 @@ import {
   CheckCircle2,
   Loader2,
   Lock,
-  Package,
 } from 'lucide-react';
 
 export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) => {
   const { isAuthenticated } = useAuth();
+  const { t, formatDigits, formatQty, getMonthName } = useLocale();
+
   const [months, setMonths] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -38,7 +38,7 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
     try {
       const res = await monthsApi.listMonths();
       if (res?.status === 'ok' && Array.isArray(res.months)) {
-        // Ensure reverse chronological sorting: newest year/month first
+        // Reverse chronological sorting: newest year/month first
         const sorted = [...res.months].sort((a, b) => {
           if (b.year !== a.year) return b.year - a.year;
           return b.month - a.month;
@@ -60,16 +60,15 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
 
   // Format saved timestamp
   const formatSavedDate = (isoString) => {
-    if (!isoString) return 'Date unavailable';
+    if (!isoString) return '—';
     try {
       const d = new Date(isoString);
-      return d.toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+      const day = formatDigits(d.getDate());
+      const monthStr = getMonthName(d.getMonth() + 1);
+      const year = formatDigits(d.getFullYear());
+      const hours = formatDigits(String(d.getHours()).padStart(2, '0'));
+      const mins = formatDigits(String(d.getMinutes()).padStart(2, '0'));
+      return `${day} ${monthStr} ${year}, ${hours}:${mins}`;
     } catch {
       return isoString;
     }
@@ -84,10 +83,12 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
     try {
       const res = await monthsApi.deleteMonth(deleteTarget.id);
       if (res?.status === 'ok') {
-        const targetName = `${MONTH_NAMES[deleteTarget.month - 1]} ${deleteTarget.year}`;
         setFeedback({
           type: 'success',
-          message: `Billing records for ${targetName} deleted successfully.`,
+          message: t('toast_delete_success', {
+            month: getMonthName(deleteTarget.month),
+            year: formatDigits(deleteTarget.year),
+          }),
         });
         if (onMonthDeleted) {
           onMonthDeleted(deleteTarget.id, deleteTarget.month, deleteTarget.year);
@@ -129,17 +130,17 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
           <Lock size={28} style={{ color: 'var(--color-primary)' }} />
         </div>
         <h3 className="card-title" style={{ fontSize: '1.25rem', marginBottom: '0.5rem' }}>
-          Monthly History Requires Sign-In
+          {t('history_title')}
         </h3>
         <p className="card-subtitle" style={{ maxWidth: '520px', margin: '0 auto 1.5rem' }}>
-          Monthly history allows Anganwadi Workers to browse past billing records, reopen and edit historical bills, and maintain audit records. Create an account or sign in to save and browse your billing history.
+          {t('profile_guest_prompt_desc')}
         </p>
         <button
           type="button"
           className="btn btn-primary"
           onClick={onOpenAuthModal}
         >
-          Log In or Register
+          {t('nav_login')}
         </button>
       </div>
     );
@@ -154,11 +155,11 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <History size={20} style={{ color: 'var(--color-primary)' }} />
               <h2 className="card-title" style={{ margin: 0 }}>
-                Monthly Billing History
+                {t('history_title')}
               </h2>
             </div>
             <p className="card-subtitle" style={{ margin: '0.25rem 0 0 0' }}>
-              Browse, reopen, edit, or delete previously saved Anganwadi monthly bills.
+              {t('history_subtitle')}
             </p>
           </div>
 
@@ -170,7 +171,7 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
             title="Refresh history list"
           >
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-            <span>Refresh</span>
+            <span>{t('profile_btn_reset')}</span>
           </button>
         </div>
       </div>
@@ -213,7 +214,7 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
             className="btn btn-outline btn-sm"
             onClick={fetchMonths}
           >
-            Retry
+            {t('profile_btn_reset')}
           </button>
         </div>
       )}
@@ -223,7 +224,7 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
         <div className="card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
           <Loader2 size={32} className="animate-spin" style={{ color: 'var(--color-primary)', margin: '0 auto 1rem' }} />
           <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9375rem' }}>
-            Loading saved billing months...
+            {t('loading')}
           </p>
         </div>
       )}
@@ -247,10 +248,10 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
             <FileSpreadsheet size={28} style={{ color: 'var(--color-text-muted)' }} />
           </div>
           <h3 className="card-title" style={{ fontSize: '1.125rem', marginBottom: '0.5rem' }}>
-            No Saved Billing Months Yet
+            {t('history_empty_title')}
           </h3>
           <p className="card-subtitle" style={{ maxWidth: '480px', margin: '0 auto 1.5rem' }}>
-            You haven't saved any monthly bills yet. Head over to the Data Entry workspace to enter daily headcounts and save your first month.
+            {t('history_empty_desc')}
           </p>
           <button
             type="button"
@@ -258,7 +259,7 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
             onClick={() => onOpenMonth(new Date().getMonth() + 1, new Date().getFullYear())}
           >
             <FileSpreadsheet size={16} />
-            <span>Go to Data Entry</span>
+            <span>{t('nav_workspace')}</span>
           </button>
         </div>
       )}
@@ -268,7 +269,7 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--color-card-border)', backgroundColor: '#fafbfc' }}>
             <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--color-text-muted)' }}>
-              Total Saved Bills: <strong>{months.length}</strong> (Ordered newest first)
+              {t('history_total_saved_months', { count: formatDigits(months.length) })}
             </span>
           </div>
 
@@ -276,16 +277,16 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
             <table className="summary-table" style={{ margin: 0 }}>
               <thead>
                 <tr>
-                  <th style={{ width: '22%' }}>Billing Month</th>
-                  <th style={{ width: '18%' }}>Saved Date</th>
-                  <th style={{ width: '15%' }}>Daily Records</th>
-                  <th style={{ width: '27%' }}>Form 1 Opening Stock</th>
-                  <th style={{ width: '18%', textAlign: 'right' }}>Actions</th>
+                  <th style={{ width: '22%' }}>{t('history_col_month')}</th>
+                  <th style={{ width: '18%' }}>{t('history_col_last_saved')}</th>
+                  <th style={{ width: '15%' }}>{t('history_col_working_days')}</th>
+                  <th style={{ width: '27%' }}>{t('stock_panel_title')}</th>
+                  <th style={{ width: '18%', textAlign: 'right' }}>{t('history_col_actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {months.map((m) => {
-                  const monthName = MONTH_NAMES[m.month - 1] || `Month ${m.month}`;
+                  const monthName = getMonthName(m.month);
                   return (
                     <tr key={m.id}>
                       {/* Month & Year */}
@@ -294,10 +295,10 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
                           <Calendar size={16} style={{ color: 'var(--color-primary)' }} />
                           <div>
                             <strong style={{ fontSize: '0.9375rem', color: 'var(--color-text-main)', display: 'block' }}>
-                              {monthName} {m.year}
+                              {monthName} {formatDigits(m.year)}
                             </strong>
                             <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                              Month #{m.month}
+                              #{formatDigits(m.month)}
                             </span>
                           </div>
                         </div>
@@ -311,18 +312,18 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
                       {/* Daily Record Count */}
                       <td>
                         <span className="badge badge-auth" style={{ fontSize: '0.75rem' }}>
-                          {m.daily_record_count} days recorded
+                          {formatDigits(m.daily_record_count)}
                         </span>
                       </td>
 
                       {/* Opening Stock */}
                       <td>
                         <div style={{ fontSize: '0.75rem', lineHeight: '1.4', color: 'var(--color-text-main)' }}>
-                          <span><strong>Rice:</strong> {formatQty(m.opening_rice)} kg</span> |{' '}
-                          <span><strong>Dal:</strong> {formatQty(m.opening_dal)} kg</span>
+                          <span><strong>{t('stock_rice')}:</strong> {formatQty(m.opening_rice)} {t('unit_kg')}</span> |{' '}
+                          <span><strong>{t('stock_dal')}:</strong> {formatQty(m.opening_dal)} {t('unit_kg')}</span>
                           <br />
-                          <span><strong>Oil:</strong> {formatQty(m.opening_oil)} ml</span> |{' '}
-                          <span><strong>Salt:</strong> {formatQty(m.opening_salt)} kg</span>
+                          <span><strong>{t('stock_oil')}:</strong> {formatQty(m.opening_oil)} {t('unit_ml')}</span> |{' '}
+                          <span><strong>{t('stock_salt')}:</strong> {formatQty(m.opening_salt)} {t('unit_kg')}</span>
                         </div>
                       </td>
 
@@ -333,20 +334,20 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
                             type="button"
                             className="btn btn-outline btn-sm"
                             onClick={() => onOpenMonth(m.month, m.year)}
-                            title={`Open and edit ${monthName} ${m.year} in Data Entry`}
+                            title={`${t('history_btn_open')} ${monthName} ${formatDigits(m.year)}`}
                           >
                             <ExternalLink size={14} />
-                            <span>Open</span>
+                            <span>{t('history_btn_open')}</span>
                           </button>
                           <button
                             type="button"
                             className="btn btn-outline btn-sm"
                             style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger-border)' }}
                             onClick={() => setDeleteTarget(m)}
-                            title={`Delete ${monthName} ${m.year}`}
+                            title={`${t('history_btn_delete')} ${monthName} ${formatDigits(m.year)}`}
                           >
                             <Trash2 size={14} />
-                            <span>Delete</span>
+                            <span>{t('history_btn_delete')}</span>
                           </button>
                         </div>
                       </td>

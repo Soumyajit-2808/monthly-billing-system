@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLocale } from '../../context/LocaleContext';
 import { AlertBanner } from '../layout/AlertBanner';
 import { Building2, MapPin, Landmark, Save, RotateCcw, LogIn, CheckCircle2 } from 'lucide-react';
 
 export const ProfileView = ({ onOpenAuthModal }) => {
   const { isAuthenticated, isGuest, profile, fetchProfile, updateProfileData } = useAuth();
+  const { t, formatDigits } = useLocale();
 
   const [formData, setFormData] = useState({
     centre_name: '',
@@ -100,7 +102,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
     // IFSC validation (standard Indian banking IFSC format: 4 letters, 0, 6 letters/digits)
     const cleanIfsc = (formData.ifsc_code || '').trim().toUpperCase();
     if (cleanIfsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
-      setErrorMessage('Invalid IFSC code format (expected 11 characters e.g. SBIN0014090).');
+      setErrorMessage(t('val_ifsc_format'));
       return;
     }
 
@@ -112,7 +114,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
       };
 
       const res = await updateProfileData(payload);
-      setSuccessMessage(res.message || 'Centre profile saved successfully.');
+      setSuccessMessage(t('profile_save_success'));
       setInitialData(payload);
     } catch (err) {
       setErrorMessage(err.message || 'Failed to save centre profile.');
@@ -138,10 +140,9 @@ export const ProfileView = ({ onOpenAuthModal }) => {
           }}>
             <Building2 size={28} />
           </div>
-          <h2 className="card-title" style={{ fontSize: '1.25rem' }}>Anganwadi Centre Profile</h2>
+          <h2 className="card-title" style={{ fontSize: '1.25rem' }}>{t('profile_guest_prompt_title')}</h2>
           <p className="card-subtitle" style={{ maxWidth: '520px', margin: '0.5rem auto 1.5rem auto' }}>
-            Registered Anganwadi workers can save centre details, official AWC code, project hierarchy,
-            and bank account details for billing reimbursement forms.
+            {t('profile_guest_prompt_desc')}
           </p>
           <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
             <button
@@ -150,11 +151,11 @@ export const ProfileView = ({ onOpenAuthModal }) => {
               onClick={onOpenAuthModal}
             >
               <LogIn size={16} />
-              <span>Log In / Register</span>
+              <span>{t('nav_login')}</span>
             </button>
           </div>
           <p style={{ fontSize: '0.8125rem', color: 'var(--color-text-muted)', marginTop: '1.25rem' }}>
-            Guest mode remains fully active — you can continue entering monthly data and previewing calculations without a profile.
+            {t('profile_guest_note')}
           </p>
         </div>
       </div>
@@ -165,15 +166,15 @@ export const ProfileView = ({ onOpenAuthModal }) => {
     <div className="card" style={{ maxWidth: '1000px', margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--color-card-border)', paddingBottom: '1rem' }}>
         <div>
-          <h2 className="card-title">Anganwadi Centre Profile</h2>
+          <h2 className="card-title">{t('profile_title')}</h2>
           <p className="card-subtitle" style={{ marginBottom: 0 }}>
-            Configure your centre hierarchy and bank reimbursement details. These appear on official billing reports.
+            {t('profile_subtitle')}
           </p>
         </div>
         {initialData?.centre_no && (
           <span className="badge badge-working">
             <CheckCircle2 size={13} />
-            <span>Centre No: {initialData.centre_no}</span>
+            <span>{t('profile_badge_centre_no', { no: formatDigits(initialData.centre_no) })}</span>
           </span>
         )}
       </div>
@@ -188,7 +189,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
 
       {isLoading ? (
         <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--color-text-muted)' }}>
-          Loading centre profile...
+          {t('loading')}
         </div>
       ) : (
         <form onSubmit={handleSubmit}>
@@ -196,13 +197,13 @@ export const ProfileView = ({ onOpenAuthModal }) => {
           <div className="profile-section">
             <h3 className="profile-section-title">
               <Building2 size={18} />
-              <span>Anganwadi Centre Details</span>
+              <span>{t('profile_sec_centre')}</span>
             </h3>
 
             <div className="grid-2">
               <div className="form-group">
                 <label className="form-label" htmlFor="centre_name">
-                  Centre Name
+                  {t('profile_centre_name')}
                 </label>
                 <input
                   id="centre_name"
@@ -216,7 +217,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
 
               <div className="form-group">
                 <label className="form-label" htmlFor="centre_no">
-                  Centre Number
+                  {t('profile_centre_no')}
                 </label>
                 <input
                   id="centre_no"
@@ -230,7 +231,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
 
               <div className="form-group">
                 <label className="form-label" htmlFor="awc_code">
-                  11-Digit AWC Code
+                  {t('profile_awc_code')}
                 </label>
                 <input
                   id="awc_code"
@@ -244,7 +245,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
 
               <div className="form-group">
                 <label className="form-label" htmlFor="worker_name">
-                  Anganwadi Worker Name
+                  {t('profile_worker_name')}
                 </label>
                 <input
                   id="worker_name"
@@ -262,13 +263,13 @@ export const ProfileView = ({ onOpenAuthModal }) => {
           <div className="profile-section">
             <h3 className="profile-section-title">
               <MapPin size={18} />
-              <span>Administrative Hierarchy</span>
+              <span>{t('profile_sec_admin')}</span>
             </h3>
 
             <div className="grid-2">
               <div className="form-group">
                 <label className="form-label" htmlFor="project_name">
-                  ICDS Project Name
+                  {t('profile_project_name')}
                 </label>
                 <input
                   id="project_name"
@@ -282,7 +283,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
 
               <div className="form-group">
                 <label className="form-label" htmlFor="gram_panchayat">
-                  Gram Panchayat (GP)
+                  {t('profile_gram_panchayat')}
                 </label>
                 <input
                   id="gram_panchayat"
@@ -296,7 +297,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
 
               <div className="form-group">
                 <label className="form-label" htmlFor="block">
-                  Block / Municipality
+                  {t('profile_block')}
                 </label>
                 <input
                   id="block"
@@ -310,7 +311,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
 
               <div className="form-group">
                 <label className="form-label" htmlFor="district">
-                  District
+                  {t('profile_district')}
                 </label>
                 <input
                   id="district"
@@ -328,13 +329,13 @@ export const ProfileView = ({ onOpenAuthModal }) => {
           <div className="profile-section">
             <h3 className="profile-section-title">
               <Landmark size={18} />
-              <span>Bank & Reimbursement Account</span>
+              <span>{t('profile_sec_bank')}</span>
             </h3>
 
             <div className="grid-2">
               <div className="form-group">
                 <label className="form-label" htmlFor="bank_name">
-                  Bank Name
+                  {t('profile_bank_name')}
                 </label>
                 <input
                   id="bank_name"
@@ -348,7 +349,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
 
               <div className="form-group">
                 <label className="form-label" htmlFor="branch_name">
-                  Branch Name
+                  {t('profile_branch_name')}
                 </label>
                 <input
                   id="branch_name"
@@ -362,7 +363,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
 
               <div className="form-group">
                 <label className="form-label" htmlFor="bank_account_number">
-                  Bank Account Number
+                  {t('profile_account_no')}
                 </label>
                 <input
                   id="bank_account_number"
@@ -376,7 +377,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
 
               <div className="form-group">
                 <label className="form-label" htmlFor="ifsc_code">
-                  IFSC Code
+                  {t('profile_ifsc_code')}
                 </label>
                 <input
                   id="ifsc_code"
@@ -387,7 +388,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
                   onChange={(e) => handleChange('ifsc_code', e.target.value.toUpperCase())}
                   maxLength={11}
                 />
-                <span className="form-hint">11-character Indian Financial System Code</span>
+                <span className="form-hint">{t('val_ifsc_format')}</span>
               </div>
             </div>
           </div>
@@ -400,7 +401,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
               disabled={isSaving}
             >
               <RotateCcw size={15} />
-              <span>Reset</span>
+              <span>{t('profile_btn_reset')}</span>
             </button>
 
             <button
@@ -409,7 +410,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
               disabled={isSaving}
             >
               <Save size={15} />
-              <span>{isSaving ? 'Saving Profile...' : 'Save Profile'}</span>
+              <span>{isSaving ? t('profile_saving') : t('profile_btn_save')}</span>
             </button>
           </div>
         </form>

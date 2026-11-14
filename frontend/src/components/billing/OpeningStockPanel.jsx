@@ -1,12 +1,22 @@
 import React from 'react';
 import { Package } from 'lucide-react';
+import { useLocale } from '../../context/LocaleContext';
+import { SafeNumberInput } from '../common/SafeNumberInput';
 
 export const OpeningStockPanel = ({ openingStock, onChange }) => {
-  const handleStockChange = (commodity, value) => {
-    const num = Math.max(0, Number(value) || 0);
+  const { t } = useLocale();
+
+  const handleStockChange = (commodity, numValue, isValid) => {
+    if (!isValid) {
+      onChange({
+        ...openingStock,
+        [commodity]: NaN,
+      });
+      return;
+    }
     onChange({
       ...openingStock,
-      [commodity]: num,
+      [commodity]: Math.max(0, numValue || 0),
     });
   };
 
@@ -15,75 +25,72 @@ export const OpeningStockPanel = ({ openingStock, onChange }) => {
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
         <Package size={18} style={{ color: 'var(--color-primary)' }} />
         <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--color-text-main)' }}>
-          Form 1 Opening Stock Balances
+          {t('stock_panel_title')}
         </h3>
-        <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-          (Balance brought forward from previous month)
-        </span>
       </div>
 
       <div className="grid-4">
+        {/* Rice */}
         <div className="stock-card">
           <div className="stock-card-label">
-            <span>Rice (চাল)</span>
-            <span>Kilograms (kg)</span>
+            <span>{t('stock_rice')}</span>
+            <span>{t('unit_kg')}</span>
           </div>
-          <input
-            type="number"
-            step="0.001"
-            min="0"
+          <SafeNumberInput
+            allowDecimal={true}
             className="stock-card-input"
             value={openingStock.rice === 0 ? '' : openingStock.rice}
             placeholder="0.000"
-            onChange={(e) => handleStockChange('rice', e.target.value)}
+            aria-label={t('stock_rice')}
+            onChange={(val, isValid) => handleStockChange('rice', val, isValid)}
           />
         </div>
 
+        {/* Dal */}
         <div className="stock-card">
           <div className="stock-card-label">
-            <span>Dal (ডাল)</span>
-            <span>Kilograms (kg)</span>
+            <span>{t('stock_dal')}</span>
+            <span>{t('unit_kg')}</span>
           </div>
-          <input
-            type="number"
-            step="0.001"
-            min="0"
+          <SafeNumberInput
+            allowDecimal={true}
             className="stock-card-input"
             value={openingStock.dal === 0 ? '' : openingStock.dal}
             placeholder="0.000"
-            onChange={(e) => handleStockChange('dal', e.target.value)}
+            aria-label={t('stock_dal')}
+            onChange={(val, isValid) => handleStockChange('dal', val, isValid)}
           />
         </div>
 
+        {/* Mustard Oil */}
         <div className="stock-card">
           <div className="stock-card-label">
-            <span>Mustard Oil (তেল)</span>
-            <span>Millilitres (ml)</span>
+            <span>{t('stock_oil')}</span>
+            <span>{t('unit_ml')}</span>
           </div>
-          <input
-            type="number"
-            step="1"
-            min="0"
+          <SafeNumberInput
+            allowDecimal={true}
             className="stock-card-input"
             value={openingStock.oil === 0 ? '' : openingStock.oil}
             placeholder="0"
-            onChange={(e) => handleStockChange('oil', e.target.value)}
+            aria-label={t('stock_oil')}
+            onChange={(val, isValid) => handleStockChange('oil', val, isValid)}
           />
         </div>
 
+        {/* Salt */}
         <div className="stock-card">
           <div className="stock-card-label">
-            <span>Salt (লবণ)</span>
-            <span>Kilograms (kg)</span>
+            <span>{t('stock_salt')}</span>
+            <span>{t('unit_kg')}</span>
           </div>
-          <input
-            type="number"
-            step="0.001"
-            min="0"
+          <SafeNumberInput
+            allowDecimal={true}
             className="stock-card-input"
             value={openingStock.salt === 0 ? '' : openingStock.salt}
             placeholder="0.000"
-            onChange={(e) => handleStockChange('salt', e.target.value)}
+            aria-label={t('stock_salt')}
+            onChange={(val, isValid) => handleStockChange('salt', val, isValid)}
           />
         </div>
       </div>

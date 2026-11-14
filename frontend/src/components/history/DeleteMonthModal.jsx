@@ -1,5 +1,5 @@
 import React from 'react';
-import { MONTH_NAMES } from '../../utils/calendar';
+import { useLocale } from '../../context/LocaleContext';
 import { AlertTriangle, Trash2, X, Loader2 } from 'lucide-react';
 
 export const DeleteMonthModal = ({
@@ -11,9 +11,11 @@ export const DeleteMonthModal = ({
   onConfirmDelete,
   isDeleting = false,
 }) => {
+  const { t, formatDigits, getMonthName } = useLocale();
+
   if (!isOpen) return null;
 
-  const monthName = MONTH_NAMES[month - 1] || `Month ${month}`;
+  const monthName = getMonthName(month);
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
@@ -22,7 +24,7 @@ export const DeleteMonthModal = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <AlertTriangle size={20} style={{ color: 'var(--color-danger)' }} />
             <h3 id="delete-modal-title" className="modal-title" style={{ color: 'var(--color-danger)', fontSize: '1.125rem' }}>
-              Confirm Month Deletion
+              {t('delete_modal_title')}
             </h3>
           </div>
           <button
@@ -38,7 +40,7 @@ export const DeleteMonthModal = ({
 
         <div style={{ marginBottom: '1.25rem' }}>
           <p style={{ fontSize: '0.9375rem', marginBottom: '0.75rem', color: 'var(--color-text-main)' }}>
-            Are you sure you want to permanently delete the billing records for:
+            {t('delete_modal_desc', { month: monthName, year: formatDigits(year) })}
           </p>
           <div
             style={{
@@ -50,15 +52,17 @@ export const DeleteMonthModal = ({
             }}
           >
             <strong style={{ fontSize: '1.125rem', color: '#991b1b', display: 'block' }}>
-              {monthName} {year}
+              {monthName} {formatDigits(year)}
             </strong>
             <span style={{ fontSize: '0.8125rem', color: '#991b1b' }}>
-              {dailyRecordCount > 0 ? `${dailyRecordCount} daily records will be deleted` : 'All associated daily records will be deleted'}
+              {dailyRecordCount > 0
+                ? `${formatDigits(dailyRecordCount)} ${t('table_working_days')}`
+                : t('delete_modal_warning')}
             </span>
           </div>
 
           <p style={{ fontSize: '0.8125rem', color: 'var(--color-text-muted)' }}>
-            <strong>Warning:</strong> This action cannot be undone. All headcounts, received stock entries, and billing summaries for this month will be removed from your database.
+            <strong>{t('delete_modal_warning')}</strong>
           </p>
         </div>
 
@@ -69,7 +73,7 @@ export const DeleteMonthModal = ({
             onClick={onClose}
             disabled={isDeleting}
           >
-            Cancel
+            {t('delete_modal_btn_cancel')}
           </button>
           <button
             type="button"
@@ -81,12 +85,12 @@ export const DeleteMonthModal = ({
             {isDeleting ? (
               <>
                 <Loader2 size={16} className="animate-spin" />
-                <span>Deleting...</span>
+                <span>{t('delete_modal_deleting')}</span>
               </>
             ) : (
               <>
                 <Trash2 size={16} />
-                <span>Delete Month</span>
+                <span>{t('delete_modal_btn_confirm')}</span>
               </>
             )}
           </button>

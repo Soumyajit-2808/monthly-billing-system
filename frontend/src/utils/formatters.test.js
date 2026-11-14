@@ -68,6 +68,10 @@ test('Formatters - 6. parseLocalizedNumber valid numeric input in English and Be
   assert.strictEqual(bnFloat.isValid, true);
   assert.strictEqual(bnFloat.value, 35.5);
 
+  const bnDecimalFiftyPointFive = parseLocalizedNumber('৫০.৫');
+  assert.strictEqual(bnDecimalFiftyPointFive.isValid, true);
+  assert.strictEqual(bnDecimalFiftyPointFive.value, 50.5);
+
   // Decimals with leading 0 or dot
   const decimalLeadingZero = parseLocalizedNumber('০.০৫');
   assert.strictEqual(decimalLeadingZero.isValid, true);
@@ -113,4 +117,9 @@ test('Formatters - 8. parseLocalizedNumber NEVER silently converts invalid text 
   const bnMixed = parseLocalizedNumber('১২ক');
   assert.strictEqual(bnMixed.isValid, false);
   assert.strictEqual(Number.isNaN(bnMixed.value), true);
+
+  // Bengali danda (।) must NEVER be interpreted as a decimal separator
+  const bnDanda = parseLocalizedNumber('৫০।৫');
+  assert.strictEqual(bnDanda.isValid, false, 'Bengali danda (।) must NOT be accepted as decimal separator');
+  assert.strictEqual(Number.isNaN(bnDanda.value), true, 'value must be NaN');
 });

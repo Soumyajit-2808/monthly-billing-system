@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLocale } from '../../context/LocaleContext';
 import { authApi } from '../../api/auth.api';
 import { AlertBanner } from '../layout/AlertBanner';
-import { X, Eye, EyeOff, Mail, Lock, User, KeyRound, ArrowRight, RotateCw } from 'lucide-react';
+import { toEnglishDigits } from '../../utils/formatters';
+import { X, Eye, EyeOff, Mail, KeyRound, RotateCw } from 'lucide-react';
 
 export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
   const { login } = useAuth();
+  const { t, formatDigits } = useLocale();
   const [mode, setMode] = useState(initialMode); // 'login' | 'register' | 'verify_otp'
 
   // Form Fields
@@ -63,7 +66,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
     setSuccessMessage('');
 
     if (!email.trim() || !password) {
-      setErrorMessage('Please provide both email and password.');
+      setErrorMessage(t('val_required'));
       return;
     }
 
@@ -100,7 +103,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
     setSuccessMessage('');
 
     if (!name.trim()) {
-      setErrorMessage('Full name is required.');
+      setErrorMessage(t('val_required'));
       return;
     }
     if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email)) {
@@ -142,7 +145,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
     setErrorMessage('');
     setSuccessMessage('');
 
-    const cleanOtp = otp.trim();
+    const cleanOtp = toEnglishDigits(otp).trim();
     if (!cleanOtp || cleanOtp.length !== 6 || !/^\d{6}$/.test(cleanOtp)) {
       setErrorMessage('Please enter a valid 6-digit numeric OTP.');
       return;
@@ -188,14 +191,20 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
     }
   };
 
+  const handleOtpChange = (e) => {
+    const raw = e.target.value;
+    const normalized = toEnglishDigits(raw).replace(/\D/g, '').slice(0, 6);
+    setOtp(normalized);
+  };
+
   return (
     <div className="modal-backdrop" onClick={handleClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">
-            {mode === 'login' && 'Sign In to Your Account'}
-            {mode === 'register' && 'Register New Worker Account'}
-            {mode === 'verify_otp' && 'Verify Your Email'}
+            {mode === 'login' && t('auth_login_title')}
+            {mode === 'register' && t('auth_register_title')}
+            {mode === 'verify_otp' && t('auth_otp_title')}
           </h2>
           <button
             type="button"
@@ -214,14 +223,14 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
               className={`auth-tab-btn ${mode === 'login' ? 'active' : ''}`}
               onClick={() => handleTabSwitch('login')}
             >
-              Sign In
+              {t('nav_login')}
             </button>
             <button
               type="button"
               className={`auth-tab-btn ${mode === 'register' ? 'active' : ''}`}
               onClick={() => handleTabSwitch('register')}
             >
-              Register
+              {t('auth_btn_register')}
             </button>
           </div>
         )}
@@ -239,7 +248,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
           <form onSubmit={handleLogin}>
             <div className="form-group">
               <label className="form-label" htmlFor="login-email">
-                Email Address
+                {t('auth_email')}
               </label>
               <div className="input-with-button">
                 <input
@@ -257,7 +266,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
 
             <div className="form-group">
               <label className="form-label" htmlFor="login-password">
-                Password
+                {t('auth_password')}
               </label>
               <div className="input-with-button">
                 <input
@@ -274,7 +283,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                   type="button"
                   className="input-addon-btn"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('auth_password_hide') : t('auth_password_show')}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -290,7 +299,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                   onClick={() => handleTabSwitch('verify_otp')}
                 >
                   <KeyRound size={14} />
-                  <span>Enter 6-Digit Verification OTP</span>
+                  <span>{t('auth_btn_verify')}</span>
                 </button>
               </div>
             )}
@@ -301,17 +310,16 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
               style={{ width: '100%', marginTop: '0.5rem' }}
               disabled={isLoading}
             >
-              {isLoading ? 'Signing In...' : 'Sign In'}
+              {isLoading ? t('loading') : t('auth_btn_login')}
             </button>
 
             <div style={{ textAlign: 'center', marginTop: '1rem', fontSize: '0.875rem' }}>
-              <span style={{ color: 'var(--color-text-muted)' }}>Don't have an account? </span>
               <button
                 type="button"
                 style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 600, cursor: 'pointer' }}
                 onClick={() => handleTabSwitch('register')}
               >
-                Register here
+                {t('auth_switch_to_register')}
               </button>
             </div>
           </form>
@@ -322,7 +330,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
           <form onSubmit={handleRegister}>
             <div className="form-group">
               <label className="form-label" htmlFor="register-name">
-                Full Name
+                {t('auth_name')}
               </label>
               <input
                 id="register-name"
@@ -338,7 +346,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
 
             <div className="form-group">
               <label className="form-label" htmlFor="register-email">
-                Email Address
+                {t('auth_email')}
               </label>
               <input
                 id="register-email"
@@ -350,12 +358,11 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                 disabled={isLoading}
                 required
               />
-              <span className="form-hint">A 6-digit OTP will be sent to this email for verification.</span>
             </div>
 
             <div className="form-group">
               <label className="form-label" htmlFor="register-password">
-                Password
+                {t('auth_password')}
               </label>
               <div className="input-with-button">
                 <input
@@ -372,7 +379,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                   type="button"
                   className="input-addon-btn"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('auth_password_hide') : t('auth_password_show')}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -381,7 +388,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
 
             <div className="form-group">
               <label className="form-label" htmlFor="register-confirm-password">
-                Confirm Password
+                {t('auth_password')}
               </label>
               <div className="input-with-button">
                 <input
@@ -403,17 +410,16 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
               style={{ width: '100%', marginTop: '0.5rem' }}
               disabled={isLoading}
             >
-              {isLoading ? 'Creating Account...' : 'Create Account'}
+              {isLoading ? t('loading') : t('auth_btn_register')}
             </button>
 
             <div style={{ textAlign: 'center', marginTop: '1rem', fontSize: '0.875rem' }}>
-              <span style={{ color: 'var(--color-text-muted)' }}>Already registered? </span>
               <button
                 type="button"
                 style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 600, cursor: 'pointer' }}
                 onClick={() => handleTabSwitch('login')}
               >
-                Sign In
+                {t('auth_switch_to_login')}
               </button>
             </div>
           </form>
@@ -437,16 +443,13 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                 <Mail size={24} />
               </div>
               <p style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                Please enter the 6-digit verification code sent to:
-              </p>
-              <p style={{ fontWeight: 700, color: 'var(--color-text-main)', marginTop: '0.25rem' }}>
-                {email || 'your email'}
+                {t('auth_otp_sent_to', { email: email || 'your email' })}
               </p>
             </div>
 
             <div className="form-group">
               <label className="form-label" htmlFor="otp-code" style={{ justifyContent: 'center' }}>
-                Enter 6-Digit OTP
+                {t('auth_otp_code')}
               </label>
               <input
                 id="otp-code"
@@ -455,16 +458,13 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                 pattern="[0-9]*"
                 maxLength={6}
                 className="form-input otp-input"
-                placeholder="000000"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder={formatDigits('000000')}
+                value={formatDigits(otp)}
+                onChange={handleOtpChange}
                 disabled={isLoading}
                 autoFocus
                 required
               />
-              <span className="form-hint" style={{ textAlign: 'center' }}>
-                The code is valid for 10 minutes.
-              </span>
             </div>
 
             <button
@@ -473,7 +473,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
               style={{ width: '100%', marginTop: '0.5rem' }}
               disabled={isLoading || otp.length !== 6}
             >
-              {isLoading ? 'Verifying OTP...' : 'Verify OTP'}
+              {isLoading ? t('loading') : t('auth_btn_verify')}
             </button>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem', fontSize: '0.875rem' }}>
@@ -482,7 +482,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                 style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', cursor: 'pointer' }}
                 onClick={() => handleTabSwitch('login')}
               >
-                Back to Sign In
+                {t('auth_switch_to_login')}
               </button>
 
               <button
@@ -493,7 +493,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
               >
                 <RotateCw size={13} />
                 <span>
-                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Code'}
+                  {resendCooldown > 0 ? `${t('auth_btn_resend_otp')} (${formatDigits(resendCooldown)}s)` : t('auth_btn_resend_otp')}
                 </span>
               </button>
             </div>

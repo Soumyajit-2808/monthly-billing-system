@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from './context/AuthContext';
+import { useLocale } from './context/LocaleContext';
 import { Header } from './components/layout/Header';
 import { AlertBanner } from './components/layout/AlertBanner';
 import { AuthModal } from './components/auth/AuthModal';
@@ -9,6 +10,7 @@ import { HistoryView } from './components/history/HistoryView';
 
 export function App() {
   const { isGuest, authNotice, setAuthNotice } = useAuth();
+  const { t } = useLocale();
   const [currentView, setCurrentView] = useState('billing');
   const [showAuthModal, setShowAuthModal] = useState(false);
 
@@ -22,9 +24,7 @@ export function App() {
   const handleViewChange = (newView) => {
     if (newView === currentView) return;
     if (isBillingDirty && currentView === 'billing') {
-      const confirmLeave = window.confirm(
-        'You have unsaved changes in your monthly billing workspace. Are you sure you want to navigate away? Unsaved changes will be lost.'
-      );
+      const confirmLeave = window.confirm(t('unsaved_modal_desc'));
       if (!confirmLeave) return;
     }
     setCurrentView(newView);
@@ -33,9 +33,7 @@ export function App() {
   // Open a saved month from History view
   const handleOpenMonthFromHistory = (month, year) => {
     if (isBillingDirty && currentView === 'billing') {
-      const confirmLeave = window.confirm(
-        'You have unsaved changes in your current billing workspace. Are you sure you want to open another month?'
-      );
+      const confirmLeave = window.confirm(t('unsaved_modal_desc'));
       if (!confirmLeave) return;
     }
     setActiveMonth(month);
@@ -62,9 +60,7 @@ export function App() {
 
         {isGuest && (
           <AlertBanner type="info">
-            <strong>Guest Mode Active:</strong> You can enter whole-month data and calculate Form 1 & Form 2
-            figures live using the backend calculation service without signing in. To save monthly records permanently
-            or maintain an Anganwadi Centre profile, create an account or log in.
+            <strong>{t('nav_guest_mode')}:</strong> {t('profile_guest_note')}
           </AlertBanner>
         )}
 
