@@ -106,16 +106,17 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
       setErrorMessage(t('val_required'));
       return;
     }
-    if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email)) {
-      setErrorMessage('A valid email address is required.');
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMessage(t('val_email_invalid'));
       return;
     }
-    if (password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters.');
+    if (password.length < 8) {
+      setErrorMessage(t('val_password_min_length'));
       return;
     }
     if (password !== confirmPassword) {
-      setErrorMessage('Passwords do not match.');
+      setErrorMessage(t('val_passwords_not_match'));
       return;
     }
 
@@ -123,7 +124,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
     try {
       const res = await authApi.register({
         name: name.trim(),
-        email: email.trim(),
+        email: cleanEmail,
         password,
       });
 
@@ -147,7 +148,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
 
     const cleanOtp = toEnglishDigits(otp).trim();
     if (!cleanOtp || cleanOtp.length !== 6 || !/^\d{6}$/.test(cleanOtp)) {
-      setErrorMessage('Please enter a valid 6-digit numeric OTP.');
+      setErrorMessage(t('val_otp_invalid_format'));
       return;
     }
 
@@ -174,18 +175,26 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
     setErrorMessage('');
     setSuccessMessage('');
 
-    if (!email.trim()) {
-      setErrorMessage('Email is required to resend verification code.');
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMessage(t('val_email_invalid'));
       return;
     }
 
     setIsLoading(true);
     try {
-      const res = await authApi.resendVerification({ email: email.trim() });
+      const res = await authApi.resendVerification({ email: cleanEmail });
       setSuccessMessage(res.message || 'A new verification OTP has been sent.');
       setResendCooldown(60);
     } catch (err) {
-      setErrorMessage(err.message || 'Failed to resend OTP.');
+      if (err.status === 429 && err.data?.remainingSeconds) {
+        setResendCooldown(err.data.remainingSeconds);
+        setErrorMessage(
+          t('val_otp_cooldown', { seconds: formatDigits(err.data.remainingSeconds) })
+        );
+      } else {
+        setErrorMessage(err.message || 'Failed to resend OTP.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -369,7 +378,8 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                   id="register-password"
                   type={showPassword ? 'text' : 'password'}
                   className="form-input"
-                  placeholder="Minimum 6 characters"
+                  placeholder="Minimum 8 characters"
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isLoading}

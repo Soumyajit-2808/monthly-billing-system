@@ -1,6 +1,7 @@
 const express = require("express");
 const pool = require("../../db");
 const { authenticateToken } = require("../middleware/auth.middleware");
+const { guestSummaryLimiter } = require("../middleware/rate-limit.middleware");
 
 const {
 	calculateForm1MonthlySummary,
@@ -42,7 +43,7 @@ function extractStockWarnings(form1) {
 }
 
 // POST /api/billing/guest-summary (Stateless in-memory calculation)
-router.post("/guest-summary", async (req, res) => {
+router.post("/guest-summary", guestSummaryLimiter, async (req, res) => {
 	const {
 		month,
 		year,

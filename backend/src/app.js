@@ -2,6 +2,9 @@ const path = require("path");
 require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 
 const express = require("express");
+const cors = require("cors");
+const helmet = require("helmet");
+
 const healthRouter = require("./routes/health.routes");
 const dbRouter = require("./routes/db.routes");
 const usersRouter = require("./routes/users.routes");
@@ -12,6 +15,59 @@ const holidaysRouter = require("./routes/holidays.routes");
 
 const app = express();
 
+// Trust reverse proxy (first hop) when behind hosting platforms (Render, Railway, Fly.io, Cloudflare)
+app.set("trust proxy", 1);
+
+// Build allowed origins list
+const defaultOrigins = [
+	"http://localhost:5173",
+	"http://127.0.0.1:5173",
+	"http://localhost:4173",
+	"http://127.0.0.1:4173",
+	"http://localhost:3000",
+	"http://127.0.0.1:3000",
+];
+
+const envOrigins = process.env.CORS_ORIGIN
+	? process.env.CORS_ORIGIN.split(",").map((o) => o.trim()).filter(Boolean)
+	: [];
+
+const allowedOrigins = Array.from(new Set([...defaultOrigins, ...envOrigins]));
+
+// Configure Helmet security headers and Content Security Policy
+app.use(
+	helmet({
+		contentSecurityPolicy: {
+			directives: {
+				defaultSrc: ["'self'"],
+				scriptSrc: ["'self'"],
+				styleSrc: ["'self'", "'unsafe-inline'"],
+				fontSrc: ["'self'", "data:"],
+				imgSrc: ["'self'", "data:"],
+				connectSrc: ["'self'", ...allowedOrigins],
+				objectSrc: ["'none'"],
+			},
+		},
+		crossOriginResourcePolicy: { policy: "cross-origin" },
+	}),
+);
+
+// Configure CORS with explicit allowlisting
+const corsOptions = {
+	origin: (origin, callback) => {
+		// Allow requests with no origin (e.g. server-to-server, curl, same-origin)
+		if (!origin || allowedOrigins.includes(origin)) {
+			return callback(null, true);
+		}
+		return callback(new Error(`Origin ${origin} not allowed by CORS`));
+	},
+	methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+	allowedHeaders: ["Content-Type", "Authorization"],
+	credentials: false,
+};
+
+app.use(cors(corsOptions));
+
 app.use(express.json());
 
 app.get("/", (req, res) => {
@@ -19,19 +75,27 @@ app.get("/", (req, res) => {
 });
 
 app.use("/api/health", healthRouter);
-
 app.use("/api/db", dbRouter);
-
 app.use("/api/users", usersRouter);
-
 app.use("/api/holidays", holidaysRouter);
-
 app.use("/api/months", monthsRouter);
-
 app.use("/api/months/:monthId/daily-records", dailyRecordsRouter);
-
 app.use("/api/months/:monthId/summary", billingRouter);
-
 app.use("/api/billing", billingRouter);
+
+// Central error handler
+app.use((err, req, res, _next) => {
+	if (err && err.message && err.message.includes("CORS")) {
+		return res.status(403).json({
+			status: "error",
+			message: err.message,
+		});
+	}
+	console.error("Unhandled server error:", err.message || err);
+	return res.status(500).json({
+		status: "error",
+		message: "Internal server error",
+	});
+});
 
 module.exports = app;

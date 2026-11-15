@@ -1,20 +1,42 @@
 const express = require("express");
 const bcrypt = require("bcrypt");
+const validator = require("validator");
 const pool = require("../../db");
 const { generateOtp } = require("../utils/otp");
 const { sendVerificationOtp } = require("../services/email.service");
 const { generateToken } = require("../utils/jwt");
 const { authenticateToken } = require("../middleware/auth.middleware");
+const {
+	loginLimiter,
+	registerLimiter,
+	verifyOtpLimiter,
+	resendOtpLimiter,
+} = require("../middleware/rate-limit.middleware");
 
 const router = express.Router();
 
-router.post("/register", async (req, res) => {
+router.post("/register", registerLimiter, async (req, res) => {
 	const { name, email, password } = req.body;
 
 	if (!name || !email || !password) {
 		return res.status(400).json({
 			status: "error",
 			message: "Name, email and password are required",
+		});
+	}
+
+	const cleanEmail = String(email).trim().toLowerCase();
+	if (!validator.isEmail(cleanEmail)) {
+		return res.status(400).json({
+			status: "error",
+			message: "Please provide a valid email address",
+		});
+	}
+
+	if (typeof password !== "string" || password.length < 8) {
+		return res.status(400).json({
+			status: "error",
+			message: "Password must be at least 8 characters long",
 		});
 	}
 
@@ -32,19 +54,20 @@ router.post("/register", async (req, res) => {
 			email,
 			password_hash,
 			verification_otp_hash,
-			verification_otp_expires_at
+			verification_otp_expires_at,
+			verification_otp_sent_at
 			)
-			VALUES ($1, $2, $3, $4, $5)
+			VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
 			RETURNING id, name, email, email_verified`,
 			[
 				name.trim(),
-				email.trim().toLowerCase(),
+				cleanEmail,
 				passwordHash,
 				otpHash,
 				otpExpiresAt,
 			],
 		);
-		await sendVerificationOtp(email.trim().toLowerCase(), otp);
+		await sendVerificationOtp(cleanEmail, otp);
 
 		res.status(201).json({
 			status: "ok",
@@ -68,7 +91,7 @@ router.post("/register", async (req, res) => {
 	}
 });
 
-router.post("/login", async (req, res) => {
+router.post("/login", loginLimiter, async (req, res) => {
 	const { email, password } = req.body;
 
 	if (!email || !password) {
@@ -78,12 +101,20 @@ router.post("/login", async (req, res) => {
 		});
 	}
 
+	const cleanEmail = String(email).trim().toLowerCase();
+	if (!validator.isEmail(cleanEmail)) {
+		return res.status(400).json({
+			status: "error",
+			message: "Please provide a valid email address",
+		});
+	}
+
 	try {
 		const result = await pool.query(
 			`SELECT id, name, email, password_hash, email_verified
              FROM users
-             WHERE email = $1`,
-			[email.trim().toLowerCase()],
+             WHERE LOWER(email) = $1`,
+			[cleanEmail],
 		);
 
 		if (result.rows.length === 0) {
@@ -136,13 +167,30 @@ router.post("/login", async (req, res) => {
 	}
 });
 
-router.post("/verify-email", async (req, res) => {
+router.post("/verify-email", verifyOtpLimiter, async (req, res) => {
 	const { email, otp } = req.body;
 
 	if (!email || !otp) {
 		return res.status(400).json({
 			status: "error",
 			message: "Email and OTP are required",
+		});
+	}
+
+	const cleanEmail = String(email).trim().toLowerCase();
+	const cleanOtp = String(otp).trim();
+
+	if (!validator.isEmail(cleanEmail)) {
+		return res.status(400).json({
+			status: "error",
+			message: "Please provide a valid email address",
+		});
+	}
+
+	if (!/^\d{6}$/.test(cleanOtp)) {
+		return res.status(400).json({
+			status: "error",
+			message: "OTP must be a 6-digit number",
 		});
 	}
 
@@ -155,8 +203,8 @@ router.post("/verify-email", async (req, res) => {
 				verification_otp_expires_at,
 				verification_otp_attempts
 			FROM users
-			WHERE email = $1`,
-			[email.trim().toLowerCase()],
+			WHERE LOWER(email) = $1`,
+			[cleanEmail],
 		);
 
 		if (result.rows.length === 0) {
@@ -197,7 +245,7 @@ router.post("/verify-email", async (req, res) => {
 		}
 
 		const otpMatches = await bcrypt.compare(
-			otp,
+			cleanOtp,
 			user.verification_otp_hash,
 		);
 
@@ -240,7 +288,7 @@ router.post("/verify-email", async (req, res) => {
 	}
 });
 
-router.post("/resend-verification", async (req, res) => {
+router.post("/resend-verification", resendOtpLimiter, async (req, res) => {
 	const { email } = req.body;
 
 	if (!email) {
@@ -250,15 +298,29 @@ router.post("/resend-verification", async (req, res) => {
 		});
 	}
 
+	const cleanEmail = String(email).trim().toLowerCase();
+	if (!validator.isEmail(cleanEmail)) {
+		return res.status(400).json({
+			status: "error",
+			message: "Please provide a valid email address",
+		});
+	}
+
+	const client = await pool.connect();
 	try {
-		const result = await pool.query(
-			`SELECT id, email_verified
+		await client.query("BEGIN");
+
+		// Atomic row-level lock ensures concurrent requests cannot bypass the cooldown check
+		const result = await client.query(
+			`SELECT id, email_verified, verification_otp_sent_at
              FROM users
-             WHERE email = $1`,
-			[email.trim().toLowerCase()],
+             WHERE LOWER(email) = $1
+             FOR UPDATE`,
+			[cleanEmail],
 		);
 
 		if (result.rows.length === 0) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({
 				status: "error",
 				message: "User not found",
@@ -268,39 +330,65 @@ router.post("/resend-verification", async (req, res) => {
 		const user = result.rows[0];
 
 		if (user.email_verified) {
+			await client.query("ROLLBACK");
 			return res.status(400).json({
 				status: "error",
 				message: "Email is already verified",
 			});
 		}
 
+		// Enforce 60-second database-backed cooldown under row lock
+		if (user.verification_otp_sent_at) {
+			const lastSentTime = new Date(user.verification_otp_sent_at).getTime();
+			const elapsedSeconds = Math.floor((Date.now() - lastSentTime) / 1000);
+			const COOLDOWN_SECONDS = 60;
+
+			if (elapsedSeconds < COOLDOWN_SECONDS) {
+				await client.query("ROLLBACK");
+				const remainingSeconds = COOLDOWN_SECONDS - elapsedSeconds;
+				return res.status(429).json({
+					status: "error",
+					message: `Please wait ${remainingSeconds} seconds before requesting a new OTP.`,
+					remainingSeconds,
+				});
+			}
+		}
+
 		const otp = generateOtp();
 		const otpHash = await bcrypt.hash(otp, 10);
 		const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-		await sendVerificationOtp(email.trim().toLowerCase(), otp);
-
-		await pool.query(
+		// Atomically update timestamp, reset attempts, and set new OTP under the lock
+		await client.query(
 			`UPDATE users
-     SET
-        verification_otp_hash = $1,
-        verification_otp_expires_at = $2,
-        verification_otp_attempts = 0
-     WHERE id = $3`,
+             SET
+                verification_otp_hash = $1,
+                verification_otp_expires_at = $2,
+                verification_otp_attempts = 0,
+                verification_otp_sent_at = CURRENT_TIMESTAMP
+             WHERE id = $3`,
 			[otpHash, otpExpiresAt, user.id],
 		);
+
+		await client.query("COMMIT");
+
+		// Deliver email after transaction is safely committed
+		await sendVerificationOtp(cleanEmail, otp);
 
 		return res.json({
 			status: "ok",
 			message: "A new verification OTP has been sent to your email",
 		});
 	} catch (error) {
+		await client.query("ROLLBACK").catch(() => {});
 		console.error("Resend verification failed:", error.message);
 
 		return res.status(500).json({
 			status: "error",
 			message: "Failed to resend verification OTP",
 		});
+	} finally {
+		client.release();
 	}
 });
 

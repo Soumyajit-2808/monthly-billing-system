@@ -52,7 +52,40 @@ export const clearAuthSession = () => {
 };
 
 /**
- * Standardized API client using the Vite dev proxy (/api).
+ * Resolves an API endpoint against VITE_API_URL if configured.
+ * Defaults to relative paths (e.g. /api/...) during local development.
+ * Automatically prevents duplicate /api prefixes and strips trailing slashes.
+ */
+export function resolveApiUrl(endpoint, customBaseUrl) {
+  if (!endpoint) return '';
+  if (/^https?:\/\//i.test(endpoint)) {
+    return endpoint;
+  }
+
+  const rawBase = customBaseUrl !== undefined
+    ? customBaseUrl
+    : ((typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) ? import.meta.env.VITE_API_URL : '');
+
+  const base = String(rawBase || '').trim();
+  if (!base) {
+    return endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  }
+
+  const baseWithoutTrailingSlash = base.replace(/\/+$/, '');
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+
+  if (baseWithoutTrailingSlash.endsWith('/api') && cleanEndpoint.startsWith('/api/')) {
+    return `${baseWithoutTrailingSlash}${cleanEndpoint.slice(4)}`;
+  }
+  if (baseWithoutTrailingSlash.endsWith('/api') && cleanEndpoint === '/api') {
+    return baseWithoutTrailingSlash;
+  }
+
+  return `${baseWithoutTrailingSlash}${cleanEndpoint}`;
+}
+
+/**
+ * Standardized API client using VITE_API_URL in production or the Vite dev proxy (/api).
  */
 export async function apiClient(endpoint, options = {}) {
   const token = getAuthToken();
@@ -70,9 +103,11 @@ export async function apiClient(endpoint, options = {}) {
     headers,
   };
 
+  const url = resolveApiUrl(endpoint);
+
   let response;
   try {
-    response = await fetch(endpoint, config);
+    response = await fetch(url, config);
   } catch (networkError) {
     throw {
       status: 0,
@@ -94,7 +129,7 @@ export async function apiClient(endpoint, options = {}) {
       // Notify application of session expiration for graceful logout
       window.dispatchEvent(
         new CustomEvent('auth:expired', {
-          detail: { endpoint, message: data?.message || 'Session expired. Please log in again.' },
+          detail: { endpoint: url, message: data?.message || 'Session expired. Please log in again.' },
         })
       );
     }
