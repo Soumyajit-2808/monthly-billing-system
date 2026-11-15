@@ -234,6 +234,7 @@ export const en = {
   val_invalid_number: 'Please enter a valid number',
   val_required: 'This field is required',
   val_ifsc_format: 'Invalid IFSC code format (e.g. SBIN0014090)',
+  val_bank_account_format: 'Bank account number must be between 9 and 18 digits',
   val_password_min_length: 'Password must be at least 8 characters long',
   val_email_invalid: 'Please enter a valid email address',
   val_passwords_not_match: 'Passwords do not match',

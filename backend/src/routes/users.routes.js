@@ -6,11 +6,14 @@ const { generateOtp } = require("../utils/otp");
 const { sendVerificationOtp } = require("../services/email.service");
 const { generateToken } = require("../utils/jwt");
 const { authenticateToken } = require("../middleware/auth.middleware");
+const { encrypt, decrypt, maskAccountNumber, resolveKey } = require("../utils/crypto");
+const { redactSensitiveData } = require("../utils/sanitizer");
 const {
 	loginLimiter,
 	registerLimiter,
 	verifyOtpLimiter,
 	resendOtpLimiter,
+	bankAccountLimiter,
 } = require("../middleware/rate-limit.middleware");
 
 const router = express.Router();
@@ -82,7 +85,7 @@ router.post("/register", registerLimiter, async (req, res) => {
 			});
 		}
 
-		console.error("Registration failed:", error.message);
+		console.error("Registration failed:", redactSensitiveData(error.message));
 
 		res.status(500).json({
 			status: "error",
@@ -381,7 +384,7 @@ router.post("/resend-verification", resendOtpLimiter, async (req, res) => {
 		});
 	} catch (error) {
 		await client.query("ROLLBACK").catch(() => {});
-		console.error("Resend verification failed:", error.message);
+		console.error("Resend verification failed:", redactSensitiveData(error.message));
 
 		return res.status(500).json({
 			status: "error",
@@ -427,15 +430,85 @@ router.get("/profile", authenticateToken, async (req, res) => {
 			});
 		}
 
+		const rawProfile = result.rows[0];
+		let maskedAccount = "";
+		let bankAccountStatus = "empty";
+
+		if (rawProfile.bank_account_number) {
+			try {
+				const decrypted = decrypt(rawProfile.bank_account_number);
+				maskedAccount = maskAccountNumber(decrypted);
+				bankAccountStatus = "configured";
+			} catch (decryptErr) {
+				console.error("Bank account decryption failed during profile load:", redactSensitiveData(decryptErr.message));
+				maskedAccount = "[Unavailable]";
+				bankAccountStatus = "decryption_failed";
+			}
+		}
+
+		// Ensure raw ciphertext / plaintext is NEVER exposed in ordinary profile retrieval
+		const { bank_account_number: _, ...safeProfile } = rawProfile;
+
 		return res.json({
 			status: "ok",
-			profile: result.rows[0],
+			profile: {
+				...safeProfile,
+				bank_account_number: maskedAccount,
+				bank_account_masked: maskedAccount,
+				bank_account_status: bankAccountStatus,
+			},
 		});
 	} catch (error) {
-		console.error("Fetch profile failed:", error.message);
+		console.error("Fetch profile failed:", redactSensitiveData(error.message));
 		return res.status(500).json({
 			status: "error",
 			message: "Failed to fetch user profile",
+		});
+	}
+});
+
+/**
+ * Dedicated authenticated, owner-scoped endpoint to retrieve decrypted bank account number
+ * strictly for authorized Form 2 reimbursement PDF generation.
+ * Enforces no-store cache headers, rate-limiting, and owner isolation.
+ */
+router.get("/profile/bank-account", bankAccountLimiter, authenticateToken, async (req, res) => {
+	res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+	res.setHeader("Pragma", "no-cache");
+	res.setHeader("Expires", "0");
+
+	try {
+		const result = await pool.query(
+			"SELECT bank_account_number FROM user_profiles WHERE user_id = $1",
+			[req.user.userId],
+		);
+
+		if (result.rows.length === 0 || !result.rows[0].bank_account_number) {
+			return res.json({
+				status: "ok",
+				bank_account_number: "",
+			});
+		}
+
+		const rawAccount = result.rows[0].bank_account_number;
+		try {
+			const decryptedAccount = decrypt(rawAccount);
+			return res.json({
+				status: "ok",
+				bank_account_number: decryptedAccount,
+			});
+		} catch (decryptErr) {
+			console.error("Decryption failed for bank account retrieval:", redactSensitiveData(decryptErr.message));
+			return res.status(500).json({
+				status: "error",
+				message: "Failed to decrypt bank account. Please verify encryption key configuration.",
+			});
+		}
+	} catch (error) {
+		console.error("Fetch bank account failed:", redactSensitiveData(error.message));
+		return res.status(500).json({
+			status: "error",
+			message: "Failed to retrieve bank account",
 		});
 	}
 });
@@ -479,6 +552,56 @@ router.put("/profile", authenticateToken, async (req, res) => {
 		);
 		const existing = existingRes.rows[0];
 
+		// Bank Account Number: strict validation & AES-256-GCM encryption
+		let finalBankAccountNumber = existing?.bank_account_number ?? null;
+		if (req.body.hasOwnProperty("bank_account_number")) {
+			const rawAcc = req.body.bank_account_number;
+			if (rawAcc === null || rawAcc === "") {
+				finalBankAccountNumber = null;
+			} else {
+				const cleanAcc = String(rawAcc).trim();
+				// If the submitted value is the existing masked representation or unavailable placeholder, preserve the current encrypted value
+				if (cleanAcc.includes("•") || cleanAcc.includes("X") || cleanAcc === "[Unavailable]") {
+					finalBankAccountNumber = existing?.bank_account_number ?? null;
+				} else {
+					if (!/^\d{9,18}$/.test(cleanAcc)) {
+						return res.status(400).json({
+							status: "error",
+							message: "Bank account number must be between 9 and 18 digits",
+						});
+					}
+					// Verify valid encryption configuration before attempting write
+					try {
+						resolveKey();
+					} catch (keyErr) {
+						return res.status(500).json({
+							status: "error",
+							message: "Encryption service configuration error. Cannot process bank account.",
+						});
+					}
+					finalBankAccountNumber = encrypt(cleanAcc);
+				}
+			}
+		}
+
+		// IFSC Code: strict format validation (11 characters: 4 letters, 0, 6 alphanumeric)
+		let finalIfscCode = existing?.ifsc_code ?? null;
+		if (req.body.hasOwnProperty("ifsc_code")) {
+			const rawIfsc = req.body.ifsc_code;
+			if (rawIfsc === null || rawIfsc === "") {
+				finalIfscCode = null;
+			} else {
+				const cleanIfsc = String(rawIfsc).trim().toUpperCase();
+				if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid IFSC code format (expected 11 alphanumeric characters, e.g. SBIN0001409)",
+					});
+				}
+				finalIfscCode = cleanIfsc;
+			}
+		}
+
 		const finalCentreName = req.body.hasOwnProperty("centre_name")
 			? centre_name
 			: (existing?.centre_name ?? null);
@@ -503,18 +626,12 @@ router.put("/profile", authenticateToken, async (req, res) => {
 		const finalDistrict = req.body.hasOwnProperty("district")
 			? district
 			: (existing?.district ?? null);
-		const finalBankAccountNumber = req.body.hasOwnProperty("bank_account_number")
-			? bank_account_number
-			: (existing?.bank_account_number ?? null);
 		const finalBankName = req.body.hasOwnProperty("bank_name")
 			? bank_name
 			: (existing?.bank_name ?? null);
 		const finalBranchName = req.body.hasOwnProperty("branch_name")
 			? branch_name
 			: (existing?.branch_name ?? null);
-		const finalIfscCode = req.body.hasOwnProperty("ifsc_code")
-			? ifsc_code
-			: (existing?.ifsc_code ?? null);
 		const finalLanguagePreference = req.body.hasOwnProperty("language_preference")
 			? language_preference
 			: (existing?.language_preference ?? "bn");
@@ -579,13 +696,36 @@ router.put("/profile", authenticateToken, async (req, res) => {
 			],
 		);
 
+		const updated = result.rows[0];
+		let maskedAccount = "";
+		let bankAccountStatus = "empty";
+		if (updated.bank_account_number) {
+			try {
+				const decrypted = decrypt(updated.bank_account_number);
+				maskedAccount = maskAccountNumber(decrypted);
+				bankAccountStatus = "configured";
+			} catch (decryptErr) {
+				console.error("Bank account decryption failed after profile update:", redactSensitiveData(decryptErr.message));
+				maskedAccount = "[Unavailable]";
+				bankAccountStatus = "decryption_failed";
+			}
+		}
+
+		// Ensure raw ciphertext / plaintext is NEVER exposed in profile responses
+		const { bank_account_number: _, ...safeUpdated } = updated;
+
 		return res.json({
 			status: "ok",
 			message: "Profile updated successfully",
-			profile: result.rows[0],
+			profile: {
+				...safeUpdated,
+				bank_account_number: maskedAccount,
+				bank_account_masked: maskedAccount,
+				bank_account_status: bankAccountStatus,
+			},
 		});
 	} catch (error) {
-		console.error("Update profile failed:", error.message);
+		console.error("Update profile failed:", redactSensitiveData(error.message));
 		return res.status(500).json({
 			status: "error",
 			message: "Failed to update profile",

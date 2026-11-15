@@ -234,6 +234,7 @@ export const bn = {
   val_invalid_number: 'সঠিক সংখ্যা প্রদান করুন',
   val_required: 'এই ঘরটি পূরণ করা আবশ্যক',
   val_ifsc_format: 'সঠিক ১১ সংখ্যার IFSC কোড দিন (যেমন SBIN0014090)',
+  val_bank_account_format: 'ব্যাঙ্ক অ্যাকাউন্ট নম্বর ৯ থেকে ১৮ সংখ্যার হতে হবে',
   val_password_min_length: 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে',
   val_email_invalid: 'একটি সঠিক ইমেল ঠিকানা প্রদান করুন',
   val_passwords_not_match: 'পাসওয়ার্ড দুটি মিলছে না',

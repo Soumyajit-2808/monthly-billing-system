@@ -226,7 +226,15 @@ export const Form2PrintView = ({
           <div className="bank-grid">
             <div>
               <span>{t('profile_account_no')}:</span>{' '}
-              <strong>{profile?.bank_account_no ? formatDigits(profile.bank_account_no) : '—'}</strong>
+              <strong>
+                {profile?.bank_account_full
+                  ? formatDigits(profile.bank_account_full)
+                  : profile?.bank_account_no
+                  ? formatDigits(profile.bank_account_no)
+                  : profile?.bank_account_number
+                  ? formatDigits(profile.bank_account_number)
+                  : '—'}
+              </strong>
             </div>
             <div>
               <span>{t('profile_bank_name')}:</span>{' '}

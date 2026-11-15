@@ -30,7 +30,10 @@ router.get("/", async (req, res) => {
 				id,
 				holiday_date::text AS holiday_date,
 				name,
-				is_default
+				is_default,
+				COALESCE(category, 'public') AS category,
+				COALESCE(source_notification, 'WB Finance Dept Notification under N.I. Act') AS source_notification,
+				COALESCE(is_awc_holiday, true) AS is_awc_holiday
 			FROM holidays
 			WHERE EXTRACT(YEAR FROM holiday_date) = $1
 		`;

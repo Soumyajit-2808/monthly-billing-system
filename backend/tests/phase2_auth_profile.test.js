@@ -345,7 +345,8 @@ test("Phase 2 - 11. Centre Profile update with Centre 236 details", async () => 
 	assert.strictEqual(putData.status, "ok");
 	assert.strictEqual(putData.profile.centre_no, "236");
 	assert.strictEqual(putData.profile.worker_name, "Sumitra Dutta");
-	assert.strictEqual(putData.profile.bank_account_number, "20248660625");
+	assert.strictEqual(putData.profile.bank_account_number, "•••• •••• 0625");
+	assert.strictEqual(putData.profile.bank_account_full, undefined, "bank_account_full must not be in PUT profile");
 	assert.strictEqual(putData.profile.ifsc_code, "SBIN0014090");
 
 	// Confirm persistence on fresh GET
@@ -355,6 +356,16 @@ test("Phase 2 - 11. Centre Profile update with Centre 236 details", async () => 
 	const getAgainData = await getAgainRes.json();
 	assert.strictEqual(getAgainData.profile.centre_no, "236");
 	assert.strictEqual(getAgainData.profile.project_name, "Balagarh ICDS Project");
+	assert.strictEqual(getAgainData.profile.bank_account_number, "•••• •••• 0625");
+	assert.strictEqual(getAgainData.profile.bank_account_full, undefined, "bank_account_full must not be in GET profile");
+
+	// Confirm dedicated endpoint retrieves full decrypted account
+	const bankRes = await fetch(`${baseUrl}/api/users/profile/bank-account`, {
+		headers: { Authorization: `Bearer ${token}` },
+	});
+	assert.strictEqual(bankRes.status, 200);
+	const bankData = await bankRes.json();
+	assert.strictEqual(bankData.bank_account_number, "20248660625");
 });
 
 test("Phase 2 - 12. Expired / Invalid JWT rejection (HTTP 401)", async () => {

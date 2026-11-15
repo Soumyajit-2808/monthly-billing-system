@@ -17,4 +17,12 @@ export const profileApi = {
       body: JSON.stringify(profileData),
     });
   },
+
+  /**
+   * Dedicated authenticated operation to retrieve decrypted bank account number
+   * strictly for authorized Form 2 reimbursement PDF generation.
+   */
+  async getBankAccount() {
+    return apiClient('/api/users/profile/bank-account');
+  },
 };

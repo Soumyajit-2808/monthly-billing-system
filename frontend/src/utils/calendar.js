@@ -49,7 +49,11 @@ export function isSunday(year, month, day) {
 
 /**
  * Initializes a complete 28-31 day record set for the selected month and year.
- * Automatically marks Sundays as HOLIDAY and flags official holidays from API.
+ * Automatically marks Sundays as HOLIDAY.
+ * Flags official holidays from API:
+ *   - Only marks a date HOLIDAY by default when is_awc_holiday !== false (public/gazetted holidays).
+ *   - Sectional holidays (is_awc_holiday === false) remain WORKING by default while retaining the occasion name.
+ *   - Supports both actual API response fields (holiday_date, name) and legacy fallbacks (date, occasion).
  */
 export function createInitialDailyRecords(year, month, holidays = []) {
   const daysCount = getDaysInMonth(year, month);
@@ -57,8 +61,16 @@ export function createInitialDailyRecords(year, month, holidays = []) {
 
   if (Array.isArray(holidays)) {
     holidays.forEach((h) => {
-      if (h && h.date) {
-        holidayMap.set(h.date, h.occasion || 'Holiday');
+      if (h) {
+        const dateKey = h.holiday_date || h.date;
+        const occasionName = h.name || h.occasion || 'Holiday';
+        const isAwcHoliday = h.is_awc_holiday !== false;
+        if (dateKey) {
+          holidayMap.set(dateKey, {
+            name: occasionName,
+            isAwcHoliday,
+          });
+        }
       }
     });
   }
@@ -68,15 +80,15 @@ export function createInitialDailyRecords(year, month, holidays = []) {
     const dateStr = formatDate(year, month, d);
     const dayOfWeek = getDayOfWeek(year, month, d);
     const sunday = dayOfWeek === 0;
-    const holidayOccasion = holidayMap.get(dateStr) || null;
-    const isHoliday = sunday || Boolean(holidayOccasion);
+    const holidayInfo = holidayMap.get(dateStr) || null;
+    const isHoliday = sunday || (Boolean(holidayInfo) && holidayInfo.isAwcHoliday);
 
     records.push({
       date: dateStr,
       day: d,
       dayName: DAY_NAMES[dayOfWeek],
       isSunday: sunday,
-      holidayOccasion,
+      holidayOccasion: holidayInfo ? holidayInfo.name : null,
       status: isHoliday ? 'HOLIDAY' : 'WORKING',
       pregnant_mothers: 0,
       lactating_mothers: 0,

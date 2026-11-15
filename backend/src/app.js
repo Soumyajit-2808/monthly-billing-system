@@ -4,6 +4,7 @@ require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
+const { redactSensitiveData } = require("./utils/sanitizer");
 
 const healthRouter = require("./routes/health.routes");
 const dbRouter = require("./routes/db.routes");
@@ -91,7 +92,7 @@ app.use((err, req, res, _next) => {
 			message: err.message,
 		});
 	}
-	console.error("Unhandled server error:", err.message || err);
+	console.error("Unhandled server error:", redactSensitiveData(err.message || err));
 	return res.status(500).json({
 		status: "error",
 		message: "Internal server error",

@@ -72,10 +72,23 @@ const guestSummaryLimiter = rateLimit({
 	handler: createRateLimitHandler("Too many calculation requests. Please slow down."),
 });
 
+// 6. Bank Account Limiter: 30 requests per 15 minutes per IP
+const bankAccountLimiter = rateLimit({
+	windowMs: 15 * 60 * 1000,
+	max: process.env.RATE_LIMIT_BANK_ACCOUNT_MAX
+		? parseInt(process.env.RATE_LIMIT_BANK_ACCOUNT_MAX, 10)
+		: 30,
+	standardHeaders: true,
+	legacyHeaders: false,
+	message: "Too many bank account retrieval requests. Please try again later.",
+	handler: createRateLimitHandler("Too many bank account retrieval requests. Please try again later."),
+});
+
 module.exports = {
 	loginLimiter,
 	registerLimiter,
 	verifyOtpLimiter,
 	resendOtpLimiter,
 	guestSummaryLimiter,
+	bankAccountLimiter,
 };

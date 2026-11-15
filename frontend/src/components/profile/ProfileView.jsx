@@ -99,6 +99,18 @@ export const ProfileView = ({ onOpenAuthModal }) => {
     setSuccessMessage('');
     setErrorMessage('');
 
+    // Bank Account Number format validation (9 to 18 numeric digits if newly entered)
+    const cleanAccount = (formData.bank_account_number || '').trim();
+    if (
+      cleanAccount &&
+      !cleanAccount.includes('•') &&
+      !cleanAccount.includes('X') &&
+      !/^\d{9,18}$/.test(cleanAccount)
+    ) {
+      setErrorMessage(t('val_bank_account_format'));
+      return;
+    }
+
     // IFSC validation (standard Indian banking IFSC format: 4 letters, 0, 6 letters/digits)
     const cleanIfsc = (formData.ifsc_code || '').trim().toUpperCase();
     if (cleanIfsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
