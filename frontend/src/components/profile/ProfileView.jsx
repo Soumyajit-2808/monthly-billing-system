@@ -2,7 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { AlertBanner } from '../layout/AlertBanner';
-import { Building2, MapPin, Landmark, Save, RotateCcw, LogIn, CheckCircle2 } from 'lucide-react';
+import { DocumentUploadSection } from './DocumentUploadSection';
+import { OcrReviewModal } from './OcrReviewModal';
+import { Building2, MapPin, Save, RotateCcw, LogIn, CheckCircle2 } from 'lucide-react';
 
 export const ProfileView = ({ onOpenAuthModal }) => {
   const { isAuthenticated, isGuest, profile, fetchProfile, updateProfileData } = useAuth();
@@ -17,10 +19,6 @@ export const ProfileView = ({ onOpenAuthModal }) => {
     gram_panchayat: '',
     block: '',
     district: '',
-    bank_account_number: '',
-    bank_name: '',
-    branch_name: '',
-    ifsc_code: '',
   });
 
   const [initialData, setInitialData] = useState(null);
@@ -28,6 +26,10 @@ export const ProfileView = ({ onOpenAuthModal }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+
+  // OCR Review State
+  const [ocrReviewData, setOcrReviewData] = useState(null);
+  const [isOcrReviewOpen, setIsOcrReviewOpen] = useState(false);
 
   // Populate form from auth profile or fetch
   useEffect(() => {
@@ -43,10 +45,6 @@ export const ProfileView = ({ onOpenAuthModal }) => {
         gram_panchayat: profile.gram_panchayat || '',
         block: profile.block || '',
         district: profile.district || '',
-        bank_account_number: profile.bank_account_number || '',
-        bank_name: profile.bank_name || '',
-        branch_name: profile.branch_name || '',
-        ifsc_code: profile.ifsc_code || '',
       };
       setFormData(data);
       setInitialData(data);
@@ -64,10 +62,6 @@ export const ProfileView = ({ onOpenAuthModal }) => {
               gram_panchayat: p.gram_panchayat || '',
               block: p.block || '',
               district: p.district || '',
-              bank_account_number: p.bank_account_number || '',
-              bank_name: p.bank_name || '',
-              branch_name: p.branch_name || '',
-              ifsc_code: p.ifsc_code || '',
             };
             setFormData(data);
             setInitialData(data);
@@ -94,38 +88,50 @@ export const ProfileView = ({ onOpenAuthModal }) => {
     }
   };
 
+  const handleOcrComplete = (data) => {
+    setOcrReviewData(data);
+    setIsOcrReviewOpen(true);
+  };
+
+  const handleApplyOcr = (reviewedValues) => {
+    setFormData((prev) => {
+      const next = { ...prev };
+      for (const [key, val] of Object.entries(reviewedValues)) {
+        if (val !== undefined && val !== null && val !== '') {
+          next[key] = val;
+        }
+      }
+      return next;
+    });
+
+    setSuccessMessage(t('ocr_applied_banner'));
+    setErrorMessage('');
+
+    // Clean up temporary OCR preview URLs & session state
+    if (ocrReviewData?.onClearSession) {
+      ocrReviewData.onClearSession();
+    }
+    setOcrReviewData(null);
+    setIsOcrReviewOpen(false);
+  };
+
+  const handleCloseOcrReview = () => {
+    if (ocrReviewData?.onClearSession) {
+      ocrReviewData.onClearSession();
+    }
+    setOcrReviewData(null);
+    setIsOcrReviewOpen(false);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSuccessMessage('');
     setErrorMessage('');
 
-    // Bank Account Number format validation (9 to 18 numeric digits if newly entered)
-    const cleanAccount = (formData.bank_account_number || '').trim();
-    if (
-      cleanAccount &&
-      !cleanAccount.includes('•') &&
-      !cleanAccount.includes('X') &&
-      !/^\d{9,18}$/.test(cleanAccount)
-    ) {
-      setErrorMessage(t('val_bank_account_format'));
-      return;
-    }
-
-    // IFSC validation (standard Indian banking IFSC format: 4 letters, 0, 6 letters/digits)
-    const cleanIfsc = (formData.ifsc_code || '').trim().toUpperCase();
-    if (cleanIfsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
-      setErrorMessage(t('val_ifsc_format'));
-      return;
-    }
-
     setIsSaving(true);
     try {
-      const payload = {
-        ...formData,
-        ifsc_code: cleanIfsc,
-      };
-
-      const res = await updateProfileData(payload);
+      const payload = { ...formData };
+      await updateProfileData(payload);
       setSuccessMessage(t('profile_save_success'));
       setInitialData(payload);
     } catch (err) {
@@ -198,6 +204,12 @@ export const ProfileView = ({ onOpenAuthModal }) => {
       {errorMessage && (
         <AlertBanner type="danger" message={errorMessage} onDismiss={() => setErrorMessage('')} />
       )}
+
+      {/* OCR Document Upload & Extraction Section */}
+      <DocumentUploadSection
+        onOcrComplete={handleOcrComplete}
+        disabled={isSaving || isLoading}
+      />
 
       {isLoading ? (
         <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--color-text-muted)' }}>
@@ -337,74 +349,6 @@ export const ProfileView = ({ onOpenAuthModal }) => {
             </div>
           </div>
 
-          {/* SECTION 3: BANK DETAILS */}
-          <div className="profile-section">
-            <h3 className="profile-section-title">
-              <Landmark size={18} />
-              <span>{t('profile_sec_bank')}</span>
-            </h3>
-
-            <div className="grid-2">
-              <div className="form-group">
-                <label className="form-label" htmlFor="bank_name">
-                  {t('profile_bank_name')}
-                </label>
-                <input
-                  id="bank_name"
-                  type="text"
-                  className="form-input"
-                  placeholder="e.g. State Bank of India"
-                  value={formData.bank_name}
-                  onChange={(e) => handleChange('bank_name', e.target.value)}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="branch_name">
-                  {t('profile_branch_name')}
-                </label>
-                <input
-                  id="branch_name"
-                  type="text"
-                  className="form-input"
-                  placeholder="e.g. Jirat Branch"
-                  value={formData.branch_name}
-                  onChange={(e) => handleChange('branch_name', e.target.value)}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="bank_account_number">
-                  {t('profile_account_no')}
-                </label>
-                <input
-                  id="bank_account_number"
-                  type="text"
-                  className="form-input"
-                  placeholder="e.g. 20248660625"
-                  value={formData.bank_account_number}
-                  onChange={(e) => handleChange('bank_account_number', e.target.value)}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="ifsc_code">
-                  {t('profile_ifsc_code')}
-                </label>
-                <input
-                  id="ifsc_code"
-                  type="text"
-                  className="form-input"
-                  placeholder="e.g. SBIN0014090"
-                  value={formData.ifsc_code}
-                  onChange={(e) => handleChange('ifsc_code', e.target.value.toUpperCase())}
-                  maxLength={11}
-                />
-                <span className="form-hint">{t('val_ifsc_format')}</span>
-              </div>
-            </div>
-          </div>
-
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem' }}>
             <button
               type="button"
@@ -427,6 +371,16 @@ export const ProfileView = ({ onOpenAuthModal }) => {
           </div>
         </form>
       )}
+
+      {/* OCR Human Review Modal */}
+      <OcrReviewModal
+        isOpen={isOcrReviewOpen}
+        onClose={handleCloseOcrReview}
+        mergedFields={ocrReviewData?.mergedFields}
+        filePreviews={ocrReviewData?.filePreviews}
+        currentFormData={formData}
+        onApplyToProfile={handleApplyOcr}
+      />
     </div>
   );
 };

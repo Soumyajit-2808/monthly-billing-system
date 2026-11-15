@@ -41,10 +41,12 @@ app.use(
 		contentSecurityPolicy: {
 			directives: {
 				defaultSrc: ["'self'"],
-				scriptSrc: ["'self'"],
+				scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
+				workerSrc: ["'self'", "blob:"],
+				childSrc: ["'self'", "blob:"],
 				styleSrc: ["'self'", "'unsafe-inline'"],
 				fontSrc: ["'self'", "data:"],
-				imgSrc: ["'self'", "data:"],
+				imgSrc: ["'self'", "data:", "blob:"],
 				connectSrc: ["'self'", ...allowedOrigins],
 				objectSrc: ["'none'"],
 			},

@@ -219,38 +219,8 @@ export const Form2PrintView = ({
         </tfoot>
       </table>
 
-      {/* 3. Footer: Financial Details & Signatures */}
+      {/* 3. Footer: Signatures */}
       <footer className="print-footer">
-        <div className="bank-details-box">
-          <div className="bank-title">{t('print_bank_details')}:</div>
-          <div className="bank-grid">
-            <div>
-              <span>{t('profile_account_no')}:</span>{' '}
-              <strong>
-                {profile?.bank_account_full
-                  ? formatDigits(profile.bank_account_full)
-                  : profile?.bank_account_no
-                  ? formatDigits(profile.bank_account_no)
-                  : profile?.bank_account_number
-                  ? formatDigits(profile.bank_account_number)
-                  : '—'}
-              </strong>
-            </div>
-            <div>
-              <span>{t('profile_bank_name')}:</span>{' '}
-              <span>{profile?.bank_name || '—'}</span>
-            </div>
-            <div>
-              <span>{t('profile_branch_name')}:</span>{' '}
-              <span>{profile?.bank_branch || '—'}</span>
-            </div>
-            <div>
-              <span>{t('profile_ifsc_code')}:</span>{' '}
-              <strong style={{ letterSpacing: '0.5px' }}>{profile?.bank_ifsc || '—'}</strong>
-            </div>
-          </div>
-        </div>
-
         <div className="signature-area">
           <div className="sig-block">
             <div className="sig-line"></div>

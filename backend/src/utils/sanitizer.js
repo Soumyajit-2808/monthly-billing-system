@@ -4,11 +4,11 @@ const SENSITIVE_KEY_PATTERNS = [
 	/jwt/i,
 	/secret/i,
 	/otp/i,
-	/bank_account/i,
-	/encryption_key/i,
 	/authorization/i,
 	/cookie/i,
 	/api_?key/i,
+	/bank_account/i,
+	/encryption_key/i,
 ];
 
 /**

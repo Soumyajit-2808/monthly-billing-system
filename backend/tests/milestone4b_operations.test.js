@@ -3,7 +3,6 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const app = require("../src/app");
 const pool = require("../db");
-const { encrypt, decrypt, isEncrypted, maskAccountNumber, resolveKey } = require("../src/utils/crypto");
 const { redactSensitiveData, isSensitiveKey } = require("../src/utils/sanitizer");
 const {
 	sendVerificationOtp,
@@ -14,7 +13,6 @@ const {
 const {
 	runMigrations,
 	verifyMigrationEffects,
-	migratePlaintextBankAccounts,
 	computeFileChecksum,
 } = require("../src/migrate");
 
@@ -200,6 +198,7 @@ test("Milestone 4B - 5. verifyMigrationEffects correctly validates existing data
 		assert.strictEqual(await verifyMigrationEffects(client, "004_add_otp_cooldown.sql"), true);
 		assert.strictEqual(await verifyMigrationEffects(client, "005_case_insensitive_email.sql"), true);
 		assert.strictEqual(await verifyMigrationEffects(client, "006_holiday_categories_and_seed_wb_2026.sql"), true);
+		assert.strictEqual(await verifyMigrationEffects(client, "007_remove_bank_details.sql"), true);
 		assert.strictEqual(await verifyMigrationEffects(client, "999_non_existent.sql"), false);
 
 		// Incomplete legacy migration test: verify that a partial mock table/missing column returns false
@@ -209,7 +208,7 @@ test("Milestone 4B - 5. verifyMigrationEffects correctly validates existing data
 					return { rows: [{ exists: true }] };
 				}
 				if (sql.includes("information_schema.columns")) {
-					// Return only 2 columns instead of all 13
+					// Return only 2 columns instead of all 9 core columns
 					return { rows: [{ column_name: "user_id" }, { column_name: "centre_name" }] };
 				}
 				if (sql.includes("pg_indexes")) {
@@ -225,326 +224,139 @@ test("Milestone 4B - 5. verifyMigrationEffects correctly validates existing data
 	}
 });
 
-// 4. Bank Data Protection (AES-256-GCM Encryption, Masking, and Validation)
-test("Milestone 4B - 6. AES-256-GCM encryption, decryption, strict key validation, and tamper resistance", () => {
-	const sampleAccount = "20248660625";
-
-	// 1. Strict 32-byte key validation in resolveKey
-	const validHexKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"; // 64 hex
-	const validBase64Key = Buffer.from(validHexKey, "hex").toString("base64"); // 44 chars canonical
-	const validUtf8Key = "12345678901234567890123456789012"; // 32 bytes
-
-	assert.strictEqual(resolveKey(validHexKey).length, 32);
-	assert.strictEqual(resolveKey(validBase64Key).length, 32);
-	assert.strictEqual(resolveKey(validUtf8Key).length, 32);
-
-	// Arbitrary passphrases and invalid keys must be strictly rejected (no silent SHA-256 derivation)
-	assert.throws(() => resolveKey("short-secret"), /BANK_ENCRYPTION_KEY configuration error/i);
-	assert.throws(() => resolveKey("this_is_an_invalid_key_of_length_33_!"), /BANK_ENCRYPTION_KEY configuration error/i);
-	assert.throws(() => resolveKey("InvalidBase64==="), /BANK_ENCRYPTION_KEY configuration error/i);
-
-	// 2. Encryption
-	const cipher = encrypt(sampleAccount, validHexKey);
-	assert.ok(cipher.startsWith("enc:v1:"));
-	assert.strictEqual(isEncrypted(cipher), true);
-
-	// 3. Decryption with matching key
-	const decrypted = decrypt(cipher, validHexKey);
-	assert.strictEqual(decrypted, sampleAccount);
-
-	// 4. Masking
-	assert.strictEqual(maskAccountNumber(sampleAccount), "•••• •••• 0625");
-	assert.strictEqual(maskAccountNumber("123"), "••••");
-	assert.strictEqual(maskAccountNumber(""), "");
-
-	// 5. Backward compatibility with legacy plaintext
-	assert.strictEqual(decrypt("legacy_plaintext_12345", validHexKey), "legacy_plaintext_12345");
-
-	// 6. Tampered ciphertext rejection
-	const tampered = cipher.slice(0, -4) + "ffff";
-	assert.throws(
-		() => decrypt(tampered, validHexKey),
-		/authentication tag|unsupported state/i,
-	);
-
-	// 7. Incorrect key rejection
-	const differentKey = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
-	assert.throws(
-		() => decrypt(cipher, differentKey),
-		/authentication tag|unsupported state/i,
-	);
-});
-
-test("Milestone 4B - 7. Plaintext to encrypted bank account migration", async () => {
+// 4. Milestone 4B-3: Complete Removal of Bank Details
+test("Milestone 4B - 6. Database schema confirmation: user_profiles has no bank columns", async () => {
 	const client = await pool.connect();
 	try {
-		// Insert a test user and profile with plaintext account
-		const userRes = await client.query(
-			`INSERT INTO users (name, email, password_hash, email_verified)
-			 VALUES ('Plaintext Test Worker', 'plaintext_test_${Date.now()}@example.com', 'hash', true)
-			 RETURNING id`,
+		const res = await client.query(
+			`SELECT column_name FROM information_schema.columns
+			 WHERE table_schema = 'public' AND table_name = 'user_profiles'`,
 		);
-		const testUserId = userRes.rows[0].id;
+		const existingColumns = res.rows.map((r) => r.column_name);
 
-		await client.query(
-			`INSERT INTO user_profiles (user_id, bank_account_number)
-			 VALUES ($1, '987654321012')`,
-			[testUserId],
-		);
+		// Bank columns must not exist
+		assert.strictEqual(existingColumns.includes("bank_account_number"), false);
+		assert.strictEqual(existingColumns.includes("bank_name"), false);
+		assert.strictEqual(existingColumns.includes("branch_name"), false);
+		assert.strictEqual(existingColumns.includes("ifsc_code"), false);
 
-		// Run plaintext migration
-		const migratedCount = await migratePlaintextBankAccounts(client);
-		assert.ok(migratedCount >= 1);
-
-		// Verify the row is now encrypted with enc:v1:
-		const updatedRes = await client.query(
-			"SELECT bank_account_number FROM user_profiles WHERE user_id = $1",
-			[testUserId],
-		);
-		const storedValue = updatedRes.rows[0].bank_account_number;
-		assert.ok(storedValue.startsWith("enc:v1:"));
-		assert.strictEqual(decrypt(storedValue), "987654321012");
+		// Core administrative profile columns must exist
+		const expectedCoreColumns = [
+			"user_id",
+			"centre_name",
+			"centre_no",
+			"awc_code",
+			"worker_name",
+			"project_name",
+			"gram_panchayat",
+			"block",
+			"district",
+		];
+		for (const col of expectedCoreColumns) {
+			assert.ok(existingColumns.includes(col), `Missing expected profile column: ${col}`);
+		}
 	} finally {
 		client.release();
 	}
 });
 
-test("Milestone 4B - 8. Strict bank account number and IFSC code validation on Profile API", async () => {
+test("Milestone 4B - 7. Profile API manages only administrative fields and excludes bank data", async () => {
 	const { generateToken } = require("../src/utils/jwt");
 
-	// Create a verified test user directly in DB to get an authenticated JWT
-	const uniqueEmail = `bank_val_${Date.now()}@test.org`;
+	const uniqueEmail = `admin_profile_${Date.now()}@test.org`;
 	const userRes = await pool.query(
 		`INSERT INTO users (name, email, password_hash, email_verified)
-		 VALUES ('Bank Validation Worker', $1, 'hash', true)
+		 VALUES ('Admin Profile Worker', $1, 'hash', true)
 		 RETURNING id, name, email`,
 		[uniqueEmail],
 	);
 	const user = userRes.rows[0];
 	const token = generateToken(user);
 
-	// A. Reject invalid bank account numbers (too short, too long, letters)
-	const invalidAccounts = ["12345", "12345678", "12345678901234567890", "12345ABCD678"];
-	for (const acc of invalidAccounts) {
-		const putRes = await fetch(`${baseUrl}/api/users/profile`, {
-			method: "PUT",
-			headers: {
-				"Content-Type": "application/json",
-				Authorization: `Bearer ${token}`,
-			},
-			body: JSON.stringify({
-				bank_account_number: acc,
-			}),
-		});
-		assert.strictEqual(putRes.status, 400);
-		const putData = await putRes.json();
-		assert.strictEqual(putData.status, "error");
-		assert.match(putData.message, /between 9 and 18 digits/i);
-	}
-
-	// B. Reject invalid IFSC code format
-	const invalidIfscs = ["SBIN001", "12340012345", "SBIN000140999", "SBINA001409"];
-	for (const ifsc of invalidIfscs) {
-		const putRes = await fetch(`${baseUrl}/api/users/profile`, {
-			method: "PUT",
-			headers: {
-				"Content-Type": "application/json",
-				Authorization: `Bearer ${token}`,
-			},
-			body: JSON.stringify({
-				ifsc_code: ifsc,
-			}),
-		});
-		assert.strictEqual(putRes.status, 400);
-		const putData = await putRes.json();
-		assert.strictEqual(putData.status, "error");
-		assert.match(putData.message, /invalid ifsc code format/i);
-	}
-
-	// C. Accept valid account number and IFSC code, returning ONLY masked account (never bank_account_full)
-	const validRes = await fetch(`${baseUrl}/api/users/profile`, {
+	// PUT profile with administrative details and ignore/omit any bank fields
+	const putRes = await fetch(`${baseUrl}/api/users/profile`, {
 		method: "PUT",
 		headers: {
 			"Content-Type": "application/json",
 			Authorization: `Bearer ${token}`,
 		},
 		body: JSON.stringify({
+			centre_name: "Miradanga Centre",
+			centre_no: "236",
+			awc_code: "19338040813",
+			worker_name: "Sumitra Dutta",
+			project_name: "Balagarh ICDS Project",
+			gram_panchayat: "Guptipara No. 1",
+			block: "Balagarh",
+			district: "Hooghly",
 			bank_account_number: "20248660625",
 			ifsc_code: "SBIN0001409",
-			bank_name: "State Bank of India",
 		}),
 	});
-	assert.strictEqual(validRes.status, 200);
-	const validData = await validRes.json();
-	assert.strictEqual(validData.profile.bank_account_number, "•••• •••• 0625");
-	assert.strictEqual(validData.profile.bank_account_full, undefined, "bank_account_full must NEVER be exposed in PUT profile");
-	assert.strictEqual(validData.profile.ifsc_code, "SBIN0001409");
+	assert.strictEqual(putRes.status, 200);
+	const putData = await putRes.json();
+	assert.strictEqual(putData.status, "ok");
+	assert.strictEqual(putData.profile.centre_name, "Miradanga Centre");
+	assert.strictEqual(putData.profile.centre_no, "236");
+	assert.strictEqual(putData.profile.awc_code, "19338040813");
+	assert.strictEqual(putData.profile.bank_account_number, undefined);
+	assert.strictEqual(putData.profile.bank_account_full, undefined);
+	assert.strictEqual(putData.profile.ifsc_code, undefined);
 
-	// D. Ordinary GET /profile also strictly masks and never returns bank_account_full
+	// GET profile returns only administrative fields
 	const getRes = await fetch(`${baseUrl}/api/users/profile`, {
 		headers: { Authorization: `Bearer ${token}` },
 	});
 	assert.strictEqual(getRes.status, 200);
 	const getData = await getRes.json();
-	assert.strictEqual(getData.profile.bank_account_number, "•••• •••• 0625");
-	assert.strictEqual(getData.profile.bank_account_full, undefined, "bank_account_full must NEVER be exposed in GET profile");
-
-	// E. Dedicated endpoint GET /api/users/profile/bank-account returns full decrypted account to authenticated owner
-	const bankRes = await fetch(`${baseUrl}/api/users/profile/bank-account`, {
-		headers: { Authorization: `Bearer ${token}` },
-	});
-	assert.strictEqual(bankRes.status, 200);
-	assert.match(bankRes.headers.get("cache-control") || "", /no-store/i);
-	const bankData = await bankRes.json();
-	assert.strictEqual(bankData.status, "ok");
-	assert.strictEqual(bankData.bank_account_number, "20248660625");
-
-	// F. Dedicated endpoint rejects unauthenticated access (HTTP 401)
-	const unauthRes = await fetch(`${baseUrl}/api/users/profile/bank-account`);
-	assert.strictEqual(unauthRes.status, 401);
-
-	// G. Cross-user isolation: User B cannot access User A's bank account
-	const userBRes = await pool.query(
-		`INSERT INTO users (name, email, password_hash, email_verified)
-		 VALUES ('User B Worker', 'user_b_${Date.now()}@test.org', 'hash', true)
-		 RETURNING id, name, email`,
-	);
-	const tokenB = generateToken(userBRes.rows[0]);
-	const bankResB = await fetch(`${baseUrl}/api/users/profile/bank-account`, {
-		headers: { Authorization: `Bearer ${tokenB}` },
-	});
-	assert.strictEqual(bankResB.status, 200);
-	const bankDataB = await bankResB.json();
-	assert.strictEqual(bankDataB.bank_account_number, "", "User B has not configured an account, must not see User A's data");
-
-	// H. Submitting unchanged masked account number preserves existing encrypted value without re-encrypting
-	const preserveRes = await fetch(`${baseUrl}/api/users/profile`, {
-		method: "PUT",
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${token}`,
-		},
-		body: JSON.stringify({
-			bank_account_number: "•••• •••• 0625",
-			bank_name: "State Bank of India Updated",
-		}),
-	});
-	assert.strictEqual(preserveRes.status, 200);
-	const preserveData = await preserveRes.json();
-	assert.strictEqual(preserveData.profile.bank_account_full, undefined);
-	assert.strictEqual(preserveData.profile.bank_account_number, "•••• •••• 0625");
-
-	// Verify persistence in DB still decrypts to original
-	const bankResAfter = await fetch(`${baseUrl}/api/users/profile/bank-account`, {
-		headers: { Authorization: `Bearer ${token}` },
-	});
-	const bankDataAfter = await bankResAfter.json();
-	assert.strictEqual(bankDataAfter.bank_account_number, "20248660625");
+	assert.strictEqual(getData.status, "ok");
+	assert.strictEqual(getData.profile.centre_no, "236");
+	assert.strictEqual(getData.profile.worker_name, "Sumitra Dutta");
+	assert.strictEqual(getData.profile.bank_account_number, undefined);
+	assert.strictEqual(getData.profile.bank_account_full, undefined);
+	assert.strictEqual(getData.profile.bank_name, undefined);
 });
 
-test("Milestone 4B - 8b. Dedicated bank-account endpoint enforces rate limiting (HTTP 429) without affecting profile operations", async () => {
+test("Milestone 4B - 8. Dedicated bank-account endpoint is completely removed (HTTP 404)", async () => {
 	const { generateToken } = require("../src/utils/jwt");
 
-	const uniqueEmail = `bank_ratelimit_${Date.now()}@test.org`;
+	const uniqueEmail = `removed_bank_ep_${Date.now()}@test.org`;
 	const userRes = await pool.query(
 		`INSERT INTO users (name, email, password_hash, email_verified)
-		 VALUES ('Rate Limit Worker', $1, 'hash', true)
+		 VALUES ('Removed Endpoint Worker', $1, 'hash', true)
 		 RETURNING id, name, email`,
 		[uniqueEmail],
 	);
 	const user = userRes.rows[0];
 	const token = generateToken(user);
 
-	// Insert profile with encrypted bank account
-	const sampleAccount = "20248660625";
-	const encryptedAccount = encrypt(sampleAccount);
-	await pool.query(
-		`INSERT INTO user_profiles (user_id, bank_account_number, bank_name)
-		 VALUES ($1, $2, 'State Bank of India')
-		 ON CONFLICT (user_id) DO UPDATE SET bank_account_number = EXCLUDED.bank_account_number`,
-		[user.id, encryptedAccount],
-	);
-
-	const bankRateIp = "198.51.100.88";
-
-	// 1. Initial authenticated request succeeds (request 1 of 30)
-	const initialRes = await fetch(`${baseUrl}/api/users/profile/bank-account`, {
-		headers: {
-			Authorization: `Bearer ${token}`,
-			"X-Forwarded-For": bankRateIp,
-		},
+	// Authenticated request returns 404
+	const authRes = await fetch(`${baseUrl}/api/users/profile/bank-account`, {
+		headers: { Authorization: `Bearer ${token}` },
 	});
-	assert.strictEqual(initialRes.status, 200);
-	const initialData = await initialRes.json();
-	assert.strictEqual(initialData.status, "ok");
-	assert.strictEqual(initialData.bank_account_number, sampleAccount);
+	assert.strictEqual(authRes.status, 404);
 
-	// 2. Perform remaining requests up to the limit (requests 2 to 30)
-	for (let i = 2; i <= 30; i++) {
-		const res = await fetch(`${baseUrl}/api/users/profile/bank-account`, {
-			headers: {
-				Authorization: `Bearer ${token}`,
-				"X-Forwarded-For": bankRateIp,
-			},
-		});
-		assert.strictEqual(res.status, 200, `Request ${i} within limit should succeed`);
-	}
-
-	// 3. Exceed the limit (request 31) -> Must return HTTP 429
-	const rateLimitedRes = await fetch(`${baseUrl}/api/users/profile/bank-account`, {
-		headers: {
-			Authorization: `Bearer ${token}`,
-			"X-Forwarded-For": bankRateIp,
-		},
-	});
-	assert.strictEqual(rateLimitedRes.status, 429, "Request 31 exceeding limit must return HTTP 429");
-	const rateLimitedData = await rateLimitedRes.json();
-	assert.strictEqual(rateLimitedData.status, "error");
-	assert.match(rateLimitedData.message, /Too many bank account retrieval requests/i);
-
-	// 4. Rate limiting on /bank-account does NOT interfere with ordinary profile GET/PUT operations
-	const profileGetRes = await fetch(`${baseUrl}/api/users/profile`, {
-		headers: {
-			Authorization: `Bearer ${token}`,
-			"X-Forwarded-For": bankRateIp,
-		},
-	});
-	assert.strictEqual(profileGetRes.status, 200, "Ordinary GET profile must not be blocked by bank account rate limit");
-	const profileGetData = await profileGetRes.json();
-	assert.strictEqual(profileGetData.status, "ok");
-	assert.strictEqual(profileGetData.profile.bank_account_number, "•••• •••• 0625");
-	assert.strictEqual(profileGetData.profile.bank_account_full, undefined);
-
-	const profilePutRes = await fetch(`${baseUrl}/api/users/profile`, {
-		method: "PUT",
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${token}`,
-			"X-Forwarded-For": bankRateIp,
-		},
-		body: JSON.stringify({
-			bank_name: "State Bank of India Updated Rate Test",
-		}),
-	});
-	assert.strictEqual(profilePutRes.status, 200, "Ordinary PUT profile must not be blocked by bank account rate limit");
-	const profilePutData = await profilePutRes.json();
-	assert.strictEqual(profilePutData.status, "ok");
-	assert.strictEqual(profilePutData.profile.bank_name, "State Bank of India Updated Rate Test");
+	// Unauthenticated request returns 404
+	const unauthRes = await fetch(`${baseUrl}/api/users/profile/bank-account`);
+	assert.strictEqual(unauthRes.status, 404);
 });
 
 // 5. Sensitive Data Redaction
-test("Milestone 4B - 9. Sensitive data redactor sanitizes keys, tokens, and credentials", () => {
+test("Milestone 4B - 9. Sensitive data redactor sanitizes keys, tokens, credentials, and defensive bank/key patterns", () => {
 	const rawPayload = {
 		name: "Anganwadi Worker",
 		email: "worker@example.com",
 		password: "SuperSecretPassword123!",
 		token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOjF9",
-		bank_account_number: "20248660625",
-		BANK_ENCRYPTION_KEY: "0123456789abcdef",
+		api_key: "0123456789abcdef",
 		otp: "123456",
+		bank_account_number: "20248660625",
+		BANK_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef",
 		nested: {
 			jwt_secret: "secret-key",
 			client_ip: "127.0.0.1",
+			user_bank_account: "987654321012",
+			app_encryption_key: "some-key",
 		},
 	};
 
@@ -553,11 +365,21 @@ test("Milestone 4B - 9. Sensitive data redactor sanitizes keys, tokens, and cred
 	assert.strictEqual(redacted.email, "worker@example.com");
 	assert.strictEqual(redacted.password, "[REDACTED]");
 	assert.strictEqual(redacted.token, "[REDACTED]");
+	assert.strictEqual(redacted.api_key, "[REDACTED]");
+	assert.strictEqual(redacted.otp, "[REDACTED]");
 	assert.strictEqual(redacted.bank_account_number, "[REDACTED]");
 	assert.strictEqual(redacted.BANK_ENCRYPTION_KEY, "[REDACTED]");
-	assert.strictEqual(redacted.otp, "[REDACTED]");
 	assert.strictEqual(redacted.nested.jwt_secret, "[REDACTED]");
 	assert.strictEqual(redacted.nested.client_ip, "127.0.0.1");
+	assert.strictEqual(redacted.nested.user_bank_account, "[REDACTED]");
+	assert.strictEqual(redacted.nested.app_encryption_key, "[REDACTED]");
+
+	// Confirm isSensitiveKey returns true for defensive patterns
+	assert.strictEqual(isSensitiveKey("bank_account_number"), true);
+	assert.strictEqual(isSensitiveKey("user_bank_account"), true);
+	assert.strictEqual(isSensitiveKey("BANK_ENCRYPTION_KEY"), true);
+	assert.strictEqual(isSensitiveKey("encryption_key"), true);
+	assert.strictEqual(isSensitiveKey("centre_name"), false);
 
 	// Test Bearer token string redaction
 	const headerString = "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";

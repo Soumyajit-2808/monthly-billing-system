@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocale } from '../../context/LocaleContext';
 import { billingApi } from '../../api/billing.api';
-import { profileApi } from '../../api/profile.api';
 import { Form1PrintView } from './Form1PrintView';
 import { Form2PrintView } from './Form2PrintView';
 import { Printer, X, FileText, ArrowLeft, Loader2 } from 'lucide-react';
@@ -23,30 +22,6 @@ export const PrintModal = ({
 }) => {
   const { t, language, setLanguage, digitPreference, setDigitPreference } = useLocale();
   const [activeFormTab, setActiveFormTab] = useState(initialForm); // 1 | 2
-  const [revealedBankAccount, setRevealedBankAccount] = useState(null);
-
-  // Dedicated Just-In-Time retrieval of full bank account strictly for Form 2 PDF generation
-  useEffect(() => {
-    let isMounted = true;
-    if (isOpen && activeFormTab === 2) {
-      profileApi
-        .getBankAccount()
-        .then((res) => {
-          if (isMounted && res?.status === 'ok' && res.bank_account_number) {
-            setRevealedBankAccount(res.bank_account_number);
-          }
-        })
-        .catch((err) => {
-          console.warn('Could not fetch full bank account for Form 2:', err.message);
-        });
-    }
-
-    return () => {
-      isMounted = false;
-      // Immediately clear decrypted value from state on close, tab switch, or unmount
-      setRevealedBankAccount(null);
-    };
-  }, [isOpen, activeFormTab]);
 
   const [calculationData, setCalculationData] = useState({
     form1Summary: initialForm1Summary || null,
@@ -274,10 +249,7 @@ export const PrintModal = ({
                 year={year}
                 rateStatus={rateStatus}
                 dailyRecords={dailyRecords}
-                profile={{
-                  ...profile,
-                  bank_account_full: revealedBankAccount || profile?.bank_account_full || profile?.bank_account_number,
-                }}
+                profile={profile}
                 form2Summary={calculationData.form2Summary}
                 form2Daily={calculationData.form2Daily}
               />

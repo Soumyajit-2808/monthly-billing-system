@@ -2,7 +2,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const pool = require("../db");
-const { encrypt, isEncrypted } = require("./utils/crypto");
 
 /**
  * Computes SHA-256 checksum of normalized file contents.
@@ -57,7 +56,7 @@ async function verifyMigrationEffects(client, version) {
 			);
 			if (!tableRes.rows[0].exists) return false;
 
-			// 2. All 13 core administrative columns created in migration 001 must exist
+			// 2. Core administrative columns created in migration 001 must exist
 			const expectedCols = [
 				"user_id",
 				"centre_name",
@@ -68,10 +67,6 @@ async function verifyMigrationEffects(client, version) {
 				"gram_panchayat",
 				"block",
 				"district",
-				"bank_account_number",
-				"bank_name",
-				"branch_name",
-				"ifsc_code",
 			];
 			const colsRes = await client.query(
 				"SELECT column_name FROM information_schema.columns WHERE table_name = 'user_profiles' AND column_name = ANY($1)",
@@ -169,31 +164,24 @@ async function verifyMigrationEffects(client, version) {
 			return true;
 		}
 
+		case "007_remove_bank_details.sql": {
+			// Dropped bank columns must NOT exist in user_profiles
+			const droppedCols = [
+				"bank_account_number",
+				"bank_name",
+				"branch_name",
+				"ifsc_code",
+			];
+			const colsRes = await client.query(
+				"SELECT column_name FROM information_schema.columns WHERE table_name = 'user_profiles' AND column_name = ANY($1)",
+				[droppedCols],
+			);
+			return colsRes.rows.length === 0;
+		}
+
 		default:
 			return false;
 	}
-}
-
-/**
- * Safely migrates legacy plaintext bank account numbers to AES-256-GCM encrypted format.
- */
-async function migratePlaintextBankAccounts(client) {
-	const res = await client.query(
-		"SELECT id, bank_account_number FROM user_profiles WHERE bank_account_number IS NOT NULL",
-	);
-
-	let migratedCount = 0;
-	for (const row of res.rows) {
-		if (row.bank_account_number && !isEncrypted(row.bank_account_number)) {
-			const encrypted = encrypt(row.bank_account_number);
-			await client.query(
-				"UPDATE user_profiles SET bank_account_number = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2",
-				[encrypted, row.id],
-			);
-			migratedCount++;
-		}
-	}
-	return migratedCount;
 }
 
 /**
@@ -297,18 +285,11 @@ async function runMigrations(dbPool = pool, options = { closeOnComplete: true })
 			}
 		}
 
-		// 5. Run safe data migration for legacy plaintext bank accounts
-		const migratedBankAccounts = await migratePlaintextBankAccounts(client);
-		if (migratedBankAccounts > 0) {
-			console.log(`Encrypted ${migratedBankAccounts} legacy plaintext bank account records.`);
-		}
-
 		console.log(`Migration run complete: ${applied.length} applied, ${skipped.length} skipped.`);
 		return {
 			success: true,
 			applied,
 			skipped,
-			migratedBankAccounts,
 		};
 	} finally {
 		client.release();
@@ -331,7 +312,6 @@ if (require.main === module) {
 module.exports = {
 	runMigrations,
 	verifyMigrationEffects,
-	migratePlaintextBankAccounts,
 	computeFileChecksum,
 	EXPECTED_WB_2026_HOLIDAYS,
 };

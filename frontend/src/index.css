@@ -1067,8 +1067,7 @@ body {
   page-break-inside: avoid;
 }
 
-.closing-balance-summary,
-.bank-details-box {
+.closing-balance-summary {
   flex: 1;
   background-color: #f8fafc;
   border: 1px solid #cbd5e1;
@@ -1077,15 +1076,13 @@ body {
   font-size: 7.5pt;
 }
 
-.closing-title,
-.bank-title {
+.closing-title {
   font-weight: 700;
   color: #1e3a8a;
   margin-bottom: 0.25rem;
 }
 
-.closing-grid,
-.bank-grid {
+.closing-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 0.25rem 0.75rem;
