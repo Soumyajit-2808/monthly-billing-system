@@ -14,6 +14,7 @@ import { Form2SummaryCard } from './Form2SummaryCard';
 import { StockWarningBanner } from './StockWarningBanner';
 import { AlertBanner } from '../layout/AlertBanner';
 import { DeleteMonthModal } from '../history/DeleteMonthModal';
+import { PrintModal } from '../print/PrintModal';
 
 export const BillingWorkspace = ({
   onOpenAuthModal,
@@ -22,7 +23,7 @@ export const BillingWorkspace = ({
   onMonthYearChange,
   onDirtyChange,
 }) => {
-  const { isAuthenticated, isGuest } = useAuth();
+  const { isAuthenticated, isGuest, profile } = useAuth();
   const { t, getMonthName, formatDigits } = useLocale();
 
   // Current Calendar state
@@ -44,6 +45,8 @@ export const BillingWorkspace = ({
   // Live Summary & Warning state
   const [form1Summary, setForm1Summary] = useState(null);
   const [form2Summary, setForm2Summary] = useState(null);
+  const [form1Daily, setForm1Daily] = useState([]);
+  const [form2Daily, setForm2Daily] = useState([]);
   const [stockWarnings, setStockWarnings] = useState([]);
   const [hasStockWarnings, setHasStockWarnings] = useState(false);
 
@@ -53,6 +56,7 @@ export const BillingWorkspace = ({
   const [isQuickFillOpen, setIsQuickFillOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const [isDeletingMonth, setIsDeletingMonth] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState(null);
 
@@ -224,6 +228,8 @@ export const BillingWorkspace = ({
           if (summary && summary.status === 'ok') {
             setForm1Summary(summary.form1);
             setForm2Summary(summary.form2);
+            setForm1Daily(summary.form1Daily || []);
+            setForm2Daily(summary.form2Daily || []);
             setStockWarnings(summary.stockWarnings || []);
             setHasStockWarnings(Boolean(summary.hasStockWarnings));
           }
@@ -567,6 +573,7 @@ export const BillingWorkspace = ({
         isSaved={Boolean(currentMonthId && !isDirty)}
         currentMonthId={currentMonthId}
         onDeleteMonth={() => setShowDeleteModal(true)}
+        onOpenPrintModal={() => setShowPrintModal(true)}
         isDirty={isDirty}
         isAuthenticated={isAuthenticated}
       />
@@ -619,6 +626,24 @@ export const BillingWorkspace = ({
           dailyRecordCount={dailyRecords.length}
           onConfirmDelete={handleConfirmDeleteCurrentMonth}
           isDeleting={isDeletingMonth}
+        />
+      )}
+
+      {/* Form 1 & Form 2 Printable View & PDF Modal */}
+      {showPrintModal && (
+        <PrintModal
+          isOpen={showPrintModal}
+          onClose={() => setShowPrintModal(false)}
+          month={month}
+          year={year}
+          rateStatus={rateStatus}
+          openingStock={openingStock}
+          dailyRecords={dailyRecords}
+          profile={profile}
+          form1Summary={form1Summary}
+          form2Summary={form2Summary}
+          form1Daily={form1Daily}
+          form2Daily={form2Daily}
         />
       )}
     </div>

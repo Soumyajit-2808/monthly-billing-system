@@ -843,3 +843,372 @@ body {
     justify-content: space-between;
   }
 }
+
+/* ==========================================================================
+   Phase 5C: Printable Views & PDF Generation Styles
+   ========================================================================== */
+
+/* Print Modal & Preview Viewport */
+.print-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background-color: rgba(15, 23, 42, 0.75);
+  backdrop-filter: blur(4px);
+  display: flex;
+  flex-direction: column;
+}
+
+.print-modal-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.print-control-bar {
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-card-border);
+  padding: 0.75rem 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  box-shadow: var(--shadow-sm);
+  z-index: 10;
+}
+
+.print-control-left,
+.print-control-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.print-preview-viewport {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: auto;
+  background-color: #525659;
+  padding: 1.5rem;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+/* Simulated A4 Landscape Paper (Screen Preview) */
+.print-paper-wrapper {
+  background-color: #ffffff;
+  color: #0f172a;
+  width: 297mm;
+  min-height: 210mm;
+  padding: 12mm 10mm;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+  box-sizing: border-box;
+  font-family: var(--font-family);
+}
+
+/* Printable Document Inner */
+.printable-sheet {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Document Header */
+.print-header {
+  border-bottom: 2px solid #0f172a;
+  padding-bottom: 0.5rem;
+}
+
+.print-title-box {
+  text-align: center;
+  margin-bottom: 0.5rem;
+}
+
+.print-main-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.print-sub-title {
+  font-size: 0.8rem;
+  color: #475569;
+  font-weight: 500;
+}
+
+.print-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem 1rem;
+  font-size: 0.75rem;
+  background-color: #f8fafc;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+}
+
+.meta-item {
+  display: flex;
+  gap: 0.25rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meta-label {
+  color: #475569;
+  font-weight: 600;
+}
+
+.meta-val {
+  color: #0f172a;
+}
+
+/* Opening Stock Box */
+.print-opening-stock-box {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  font-size: 0.78rem;
+  background-color: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 0.35rem 0.75rem;
+  border-radius: 4px;
+}
+
+.stock-title {
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+.stock-item {
+  color: #1e293b;
+}
+
+/* Printable Tables */
+.print-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 7.5pt;
+  line-height: 1.15;
+}
+
+.print-table th,
+.print-table td {
+  border: 1px solid #0f172a;
+  padding: 2.5px 3.5px;
+  box-sizing: border-box;
+}
+
+.print-table thead th {
+  background-color: #f1f5f9;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+  color: #0f172a;
+}
+
+.print-table tbody td {
+  color: #0f172a;
+}
+
+.print-table .row-holiday {
+  background-color: #f8fafc;
+  color: #64748b;
+}
+
+.print-table .row-holiday td {
+  color: #64748b;
+}
+
+.print-table .section-header-row td {
+  background-color: #e2e8f0;
+  font-weight: 700;
+  padding: 4px 6px;
+  color: #0f172a;
+  border-top: 2px solid #0f172a;
+}
+
+.print-table .row-subtotal th,
+.print-table .row-subtotal td {
+  background-color: #f1f5f9;
+  font-weight: 700;
+  border-top: 1.5px solid #0f172a;
+}
+
+.print-table .row-total th,
+.print-table .row-grand-total th {
+  background-color: #e2e8f0;
+  font-weight: 700;
+  border-top: 2px solid #0f172a;
+}
+
+/* Helper Text Classes */
+.text-center { text-align: center !important; }
+.text-right { text-align: right !important; }
+.text-left { text-align: left !important; }
+.bold { font-weight: 700 !important; }
+.text-danger { color: #dc2626 !important; font-weight: 700 !important; }
+
+/* Print Footer & Signatures */
+.print-footer {
+  margin-top: 0.75rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1.5rem;
+  page-break-inside: avoid;
+}
+
+.closing-balance-summary,
+.bank-details-box {
+  flex: 1;
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  font-size: 7.5pt;
+}
+
+.closing-title,
+.bank-title {
+  font-weight: 700;
+  color: #1e3a8a;
+  margin-bottom: 0.25rem;
+}
+
+.closing-grid,
+.bank-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.25rem 0.75rem;
+}
+
+.deficit-notice {
+  margin-top: 0.25rem;
+  color: #dc2626;
+  font-weight: 600;
+  font-size: 7pt;
+}
+
+.signature-area {
+  display: flex;
+  gap: 2rem;
+  min-width: 250px;
+}
+
+.sig-block {
+  text-align: center;
+  flex: 1;
+}
+
+.sig-line {
+  border-bottom: 1px solid #0f172a;
+  height: 25px;
+  margin-bottom: 4px;
+}
+
+.sig-title {
+  font-size: 7.5pt;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+/* ==========================================================================
+   NATIVE BROWSER PRINT ENGINE RULES (@media print)
+   ========================================================================== */
+@media print {
+  /* 1. Completely remove all screen chrome, banners, and workspace components from print layout */
+  .app-header,
+  .main-content > .alert-banner,
+  .billing-workspace > *:not(.print-modal-overlay),
+  .history-view > *:not(.print-modal-overlay),
+  .print-control-bar,
+  .no-print {
+    display: none !important;
+  }
+
+  /* 2. Reset containers to transparent, zero-padding blocks */
+  html,
+  body,
+  #root,
+  .app-shell,
+  .main-content,
+  .billing-workspace,
+  .history-view,
+  .print-modal-overlay,
+  .print-modal-container,
+  .print-preview-viewport {
+    background: transparent !important;
+    background-color: transparent !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+    position: static !important;
+  }
+
+  /* 3. Paper wrapper flows directly onto A4 landscape pages */
+  .print-paper-wrapper {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    display: block !important;
+    position: static !important;
+  }
+
+  @page {
+    size: A4 landscape;
+    margin: 6mm 6mm 6mm 6mm;
+  }
+
+  /* 4. Table crisp print styling */
+  .print-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 7.2pt !important;
+  }
+
+  .print-table th,
+  .print-table td {
+    border: 1px solid #000000 !important;
+    color: #000000 !important;
+    padding: 2px 3.5px !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .print-table thead {
+    display: table-header-group !important;
+  }
+
+  .print-table tfoot {
+    display: table-footer-group !important;
+  }
+
+  .print-table tr {
+    page-break-inside: avoid !important;
+  }
+
+  .print-footer {
+    page-break-inside: avoid !important;
+    margin-top: 0.6rem !important;
+  }
+}

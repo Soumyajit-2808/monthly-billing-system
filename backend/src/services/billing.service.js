@@ -394,6 +394,81 @@ async function calculateMonthlyForm2Summary(
 	return summary;
 }
 
+function roundToThree(value) {
+	return Math.round((Number(value) + Number.EPSILON) * 1000) / 1000;
+}
+
+function calculateForm1DailyLedger(openingStock, records) {
+	let currRice = Number(openingStock.rice || 0);
+	let currDal = Number(openingStock.dal || 0);
+	let currOil = Number(openingStock.oil || 0);
+	let currSalt = Number(openingStock.salt || 0);
+
+	return records.map((record) => {
+		const usage = calculateForm1Usage(record);
+		const riceRec = Number(record.rice_received || 0);
+		const dalRec = Number(record.dal_received || 0);
+		const oilRec = Number(record.oil_received || 0);
+		const saltRec = Number(record.salt_received || 0);
+
+		const riceUsed = roundToThree(usage.rice);
+		const dalUsed = roundToThree(usage.dal);
+		const oilUsed = Math.round(usage.oil);
+		const saltUsed = roundToThree(usage.salt);
+
+		currRice = roundToThree(currRice + riceRec - riceUsed);
+		currDal = roundToThree(currDal + dalRec - dalUsed);
+		currOil = Math.round(currOil + oilRec - oilUsed);
+		currSalt = roundToThree(currSalt + saltRec - saltUsed);
+
+		return {
+			date: record.date,
+			status: record.status,
+			riceReceived: riceRec,
+			riceUsed,
+			riceBalance: currRice,
+			dalReceived: dalRec,
+			dalUsed,
+			dalBalance: currDal,
+			oilReceived: oilRec,
+			oilUsed,
+			oilBalance: currOil,
+			saltReceived: saltRec,
+			saltUsed,
+			saltBalance: currSalt,
+		};
+	});
+}
+
+async function calculateForm2DailyLedger(
+	records,
+	rateStatus = "CURRENT",
+	ratesMap = null,
+) {
+	const activeRatesMap = ratesMap || (await getAllForm2Rates());
+	const dailyList = [];
+
+	for (const record of records) {
+		const daily = await calculateForm2DailySummary(
+			record,
+			rateStatus,
+			activeRatesMap,
+		);
+		dailyList.push({
+			date: record.date,
+			status: record.status,
+			schedule: daily.schedule,
+			vegetables: daily.vegetables,
+			potato: daily.potato,
+			egg: daily.egg,
+			chatu: daily.chatu,
+			total: daily.total,
+		});
+	}
+
+	return dailyList;
+}
+
 module.exports = {
 	calculateTotalPeople,
 	calculateHeadcountGroups,
@@ -411,11 +486,13 @@ module.exports = {
 	calculateMonthlyOilRemaining,
 	calculateMonthlySaltRemaining,
 	calculateForm1MonthlySummary,
+	calculateForm1DailyLedger,
 	getScheduleGroup,
 	getAllForm2Rates,
 	getForm2RateFromMap,
 	getForm2Rate,
 	calculateForm2Commodity,
 	calculateForm2DailySummary,
+	calculateForm2DailyLedger,
 	calculateMonthlyForm2Summary,
 };

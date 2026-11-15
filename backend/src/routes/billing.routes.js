@@ -4,7 +4,9 @@ const { authenticateToken } = require("../middleware/auth.middleware");
 
 const {
 	calculateForm1MonthlySummary,
+	calculateForm1DailyLedger,
 	calculateMonthlyForm2Summary,
+	calculateForm2DailyLedger,
 } = require("../services/billing.service");
 
 const router = express.Router({ mergeParams: true });
@@ -200,7 +202,12 @@ router.post("/guest-summary", async (req, res) => {
 
 	try {
 		const form1 = calculateForm1MonthlySummary(openingStock, sanitizedRecords);
+		const form1Daily = calculateForm1DailyLedger(openingStock, sanitizedRecords);
 		const form2 = await calculateMonthlyForm2Summary(
+			sanitizedRecords,
+			chosenRateStatus,
+		);
+		const form2Daily = await calculateForm2DailyLedger(
 			sanitizedRecords,
 			chosenRateStatus,
 		);
@@ -218,6 +225,8 @@ router.post("/guest-summary", async (req, res) => {
 			stockWarnings,
 			form1,
 			form2,
+			form1Daily,
+			form2Daily,
 		});
 	} catch (error) {
 		console.error("Guest billing summary failed:", error.message);
@@ -305,8 +314,18 @@ router.get("/", authenticateToken, async (req, res) => {
 			},
 			records,
 		);
+		const form1Daily = calculateForm1DailyLedger(
+			{
+				rice: month.opening_rice,
+				dal: month.opening_dal,
+				oil: month.opening_oil,
+				salt: month.opening_salt,
+			},
+			records,
+		);
 
 		const form2 = await calculateMonthlyForm2Summary(records, rateStatus);
+		const form2Daily = await calculateForm2DailyLedger(records, rateStatus);
 		const stockWarnings = extractStockWarnings(form1);
 
 		return res.json({
@@ -322,6 +341,8 @@ router.get("/", authenticateToken, async (req, res) => {
 			stockWarnings,
 			form1,
 			form2,
+			form1Daily,
+			form2Daily,
 		});
 	} catch (error) {
 		console.error("Monthly billing summary failed:", error.message);

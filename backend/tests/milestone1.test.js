@@ -495,6 +495,21 @@ test("6. Stateless Guest Calculation API", async () => {
 	assert.strictEqual(data.form2.chatu, 26.72);
 	assert.strictEqual(data.form2.total, 342.04);
 
+	// Verify authoritative daily ledgers for printable views & PDF
+	assert.ok(Array.isArray(data.form1Daily), "Must provide form1Daily ledger");
+	assert.strictEqual(data.form1Daily.length, 3);
+	assert.strictEqual(data.form1Daily[0].riceUsed, 1.24);
+	assert.strictEqual(data.form1Daily[0].riceBalance, 30.885);
+	assert.strictEqual(data.form1Daily[0].dalUsed, 0.6);
+	assert.strictEqual(data.form1Daily[0].dalBalance, 40.17);
+
+	assert.ok(Array.isArray(data.form2Daily), "Must provide form2Daily ledger");
+	assert.strictEqual(data.form2Daily.length, 3);
+	assert.strictEqual(data.form2Daily[0].schedule, "GROUP_2");
+	assert.strictEqual(data.form2Daily[0].total, 141.96);
+	assert.strictEqual(data.form2Daily[1].schedule, "GROUP_1");
+	assert.strictEqual(data.form2Daily[1].total, 200.08);
+
 	// Verify that guest calculation did NOT insert any records into DB
 	const dbMonthsCount = await pool.query(
 		"SELECT COUNT(*) FROM months WHERE user_id IS NULL",

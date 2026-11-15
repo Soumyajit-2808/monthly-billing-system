@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
 import { monthsApi } from '../../api/months.api';
+import { billingApi } from '../../api/billing.api';
 import { DeleteMonthModal } from './DeleteMonthModal';
+import { PrintModal } from '../print/PrintModal';
 import {
   History,
   Calendar,
@@ -14,10 +16,11 @@ import {
   CheckCircle2,
   Loader2,
   Lock,
+  Printer,
 } from 'lucide-react';
 
 export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, profile } = useAuth();
   const { t, formatDigits, formatQty, getMonthName } = useLocale();
 
   const [months, setMonths] = useState([]);
@@ -26,6 +29,47 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
   const [feedback, setFeedback] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [printMonthData, setPrintMonthData] = useState(null);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [loadingPrintId, setLoadingPrintId] = useState(null);
+
+  const handleOpenPrintForHistoricalMonth = async (m) => {
+    setLoadingPrintId(m.id);
+    try {
+      const [res, summaryRes] = await Promise.all([
+        monthsApi.getMonth(m.id),
+        billingApi.calculateMonthSummary(m.id).catch(() => null),
+      ]);
+
+      if (res?.status === 'ok' && res.month) {
+        setPrintMonthData({
+          month: res.month.month,
+          year: res.month.year,
+          openingStock: {
+            rice: res.month.opening_rice,
+            dal: res.month.opening_dal,
+            oil: res.month.opening_oil,
+            salt: res.month.opening_salt,
+          },
+          dailyRecords: res.month.daily_records || [],
+          form1Summary: summaryRes?.form1 || null,
+          form2Summary: summaryRes?.form2 || null,
+          form1Daily: summaryRes?.form1Daily || null,
+          form2Daily: summaryRes?.form2Daily || null,
+        });
+        setShowPrintModal(true);
+      } else {
+        throw new Error(res?.message || 'Failed to load month details');
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err.message || 'Failed to load month data for printing',
+      });
+    } finally {
+      setLoadingPrintId(null);
+    }
+  };
 
   const fetchMonths = useCallback(async () => {
     if (!isAuthenticated) {
@@ -329,14 +373,29 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
 
                       {/* Actions */}
                       <td>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => handleOpenPrintForHistoricalMonth(m)}
+                            disabled={loadingPrintId === m.id}
+                            title={`${t('print_btn_preview')} - ${monthName} ${formatDigits(m.year)}`}
+                            style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
+                          >
+                            {loadingPrintId === m.id ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : (
+                              <Printer size={13} />
+                            )}
+                            <span>{t('print_btn_preview')}</span>
+                          </button>
                           <button
                             type="button"
                             className="btn btn-outline btn-sm"
                             onClick={() => onOpenMonth(m.month, m.year)}
                             title={`${t('history_btn_open')} ${monthName} ${formatDigits(m.year)}`}
                           >
-                            <ExternalLink size={14} />
+                            <ExternalLink size={13} />
                             <span>{t('history_btn_open')}</span>
                           </button>
                           <button
@@ -346,7 +405,7 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
                             onClick={() => setDeleteTarget(m)}
                             title={`${t('history_btn_delete')} ${monthName} ${formatDigits(m.year)}`}
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={13} />
                             <span>{t('history_btn_delete')}</span>
                           </button>
                         </div>
@@ -370,6 +429,24 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
           dailyRecordCount={deleteTarget.daily_record_count}
           onConfirmDelete={handleConfirmDelete}
           isDeleting={isDeleting}
+        />
+      )}
+
+      {/* Historical Month Printable View & PDF Modal */}
+      {showPrintModal && printMonthData && (
+        <PrintModal
+          isOpen={showPrintModal}
+          onClose={() => setShowPrintModal(false)}
+          month={printMonthData.month}
+          year={printMonthData.year}
+          rateStatus="CURRENT"
+          openingStock={printMonthData.openingStock}
+          dailyRecords={printMonthData.dailyRecords}
+          profile={profile}
+          form1Summary={printMonthData.form1Summary}
+          form2Summary={printMonthData.form2Summary}
+          form1Daily={printMonthData.form1Daily}
+          form2Daily={printMonthData.form2Daily}
         />
       )}
     </div>

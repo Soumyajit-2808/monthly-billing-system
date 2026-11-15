@@ -11,6 +11,7 @@ import {
   Trash2,
   FileText,
   Tag,
+  Printer,
 } from 'lucide-react';
 
 export const MonthConfigBar = ({
@@ -29,6 +30,7 @@ export const MonthConfigBar = ({
   isSaved,
   currentMonthId,
   onDeleteMonth,
+  onOpenPrintModal,
   isDirty,
   isAuthenticated,
 }) => {
@@ -167,6 +169,18 @@ export const MonthConfigBar = ({
         >
           <RotateCcw size={15} />
           <span>{t('profile_btn_reset')}</span>
+        </button>
+
+        {/* Print / PDF Preview Button (Available for all modes) */}
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          onClick={onOpenPrintModal}
+          title={t('print_btn_preview')}
+          style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
+        >
+          <Printer size={15} />
+          <span>{t('print_btn_preview')}</span>
         </button>
 
         {/* Delete Month (When authenticated and saved) */}
