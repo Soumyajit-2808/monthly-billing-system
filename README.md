@@ -21,9 +21,11 @@ An automated billing, stock accounting, and official reporting system for Integr
 
 ## Tech Stack
 
-- **Backend:** Node.js, Express 5, PostgreSQL (`pg`), `jsonwebtoken`, `bcrypt`, `resend`, `nodemailer`.
+- **Runtime:** Node.js 24.x (`^24.0.0`, application-validated on v24.14.1; `.node-version` pinned).
+- **Backend:** Express 5, PostgreSQL (`pg`), `jsonwebtoken`, `bcrypt`, `resend`, `nodemailer`.
 - **Frontend:** React 18, Vite 6, Tailwind CSS, Lucide icons, Noto Sans Bengali typography.
 - **OCR Engine:** Tesseract.js (Client-side WebAssembly & Web Worker) with self-hosted Bengali and English trained models.
+- **Database Architecture:** PostgreSQL (Neon Serverless with pooled connection for runtime queries and direct connection for DDL migrations).
 
 ---
 
@@ -56,7 +58,7 @@ For complete production instructions, environment variables, PostgreSQL provisio
 ## Automated Tests
 
 ```bash
-# Run backend test suite (65 tests)
+# Run backend test suite (81 tests)
 npm --prefix backend test
 
 # Run frontend test suite (39 tests)

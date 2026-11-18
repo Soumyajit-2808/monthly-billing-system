@@ -7,11 +7,17 @@
 		"dev": "nodemon server.js",
 		"start": "node server.js",
 		"migrate": "node src/migrate.js",
+		"backup": "node scripts/backup.js",
+		"restore": "node scripts/restore.js",
 		"test": "node --test --test-concurrency=1 tests/**/*.test.js"
 	},
 	"keywords": [],
 	"author": "",
 	"license": "ISC",
+	"engines": {
+		"node": "^24.0.0",
+		"npm": ">=10.0.0"
+	},
 	"type": "commonjs",
 	"dependencies": {
 		"bcrypt": "^6.0.0",
