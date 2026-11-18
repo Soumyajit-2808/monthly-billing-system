@@ -1,7 +1,67 @@
-# Monthly Billing System
+# Monthly Billing System (ICDS West Bengal)
 
-A web application for digitizing and automating monthly food expenditure and stock calculations.
+An automated billing, stock accounting, and official reporting system for Integrated Child Development Services (ICDS) Anganwadi Centres (Centre 236, Balagarh Project).
 
-## Status
+---
 
-🚧 Under development
+## Features
+
+- **Authoritative Calculations:** Complete calculation engine matching physical West Bengal ICDS billing forms (Form 1 and Form 2).
+  - **Form 1:** Stock and consumption register for Rice, Dal, Oil, and Salt with opening stock, receipts, and closing balances.
+  - **Form 2:** Daily voucher and financial claims for Vegetables, Potato, Egg, and Chatu partitioned by Group 1, Group 2, and Sunday schedules.
+- **Dual Operating Modes:**
+  - **Guest Mode:** Fully stateless in-memory calculations and print previews without registration or database persistence.
+  - **Registered Worker Mode:** Email OTP authentication, Centre Profile management, multi-month saving, carry-forward stock, and history management.
+- **Bilingual Interface & Numerals:** Full localization in Bengali (বাংলা) and English with independent toggle for Arabic (0-9) and Bengali (০-৯) numerals.
+- **Private Browser-Based OCR:** Upload photos or scans of official Anganwadi documents to automatically populate the 8 administrative profile fields using client-side WebAssembly OCR (Tesseract.js). Zero cloud OCR requests; zero document images or texts leave the browser.
+- **Print & PDF Engine:** Client-side CSS `@media print` layout formatting Form 1 and Form 2 to official A4 landscape dimensions.
+- **Hardened Security:** Helmet Content Security Policy, strict CORS allowlisting, database-backed OTP rate-limiting and cooldown, bcrypt password hashing, and owner-scoped data isolation.
+
+---
+
+## Tech Stack
+
+- **Backend:** Node.js, Express 5, PostgreSQL (`pg`), `jsonwebtoken`, `bcrypt`, `resend`, `nodemailer`.
+- **Frontend:** React 18, Vite 6, Tailwind CSS, Lucide icons, Noto Sans Bengali typography.
+- **OCR Engine:** Tesseract.js (Client-side WebAssembly & Web Worker) with self-hosted Bengali and English trained models.
+
+---
+
+## Local Development
+
+### 1. Backend Setup
+```bash
+cd backend
+npm install
+# Configure local .env from .env.example
+npm run migrate
+npm run dev
+```
+
+### 2. Frontend Setup
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+---
+
+## Production Deployment
+
+For complete production instructions, environment variables, PostgreSQL provisioning, and email provider setup, see [DEPLOYMENT.md](file:///d:/Projects/monthly-billing-system/DEPLOYMENT.md).
+
+---
+
+## Automated Tests
+
+```bash
+# Run backend test suite (65 tests)
+npm --prefix backend test
+
+# Run frontend test suite (39 tests)
+npm --prefix frontend test
+
+# Run frontend production build
+npm --prefix frontend run build
+```

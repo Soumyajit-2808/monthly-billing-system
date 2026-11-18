@@ -168,7 +168,8 @@ router.post("/login", loginLimiter, async (req, res) => {
 	}
 });
 
-router.post("/verify-email", verifyOtpLimiter, async (req, res) => {
+// Accept both canonical /verify-email and alias /verify-otp for seamless compatibility
+router.post(["/verify-email", "/verify-otp"], verifyOtpLimiter, async (req, res) => {
 	const { email, otp } = req.body;
 
 	if (!email || !otp) {

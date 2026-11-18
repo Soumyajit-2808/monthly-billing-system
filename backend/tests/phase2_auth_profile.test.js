@@ -190,6 +190,36 @@ test("Phase 2 - 6. Successful OTP verification", async () => {
 	assert.strictEqual(checkUser.rows[0].verification_otp_hash, null);
 });
 
+test("Phase 2 - 6b. Successful OTP verification using /api/users/verify-otp alias", async () => {
+	const testEmail = `valid_otp_alias_${Date.now()}@test.local`;
+	const passwordHash = await bcrypt.hash("Secret123!", 10);
+	const otpHash = await bcrypt.hash("123987", 10);
+	const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+	const insertRes = await pool.query(
+		`INSERT INTO users (name, email, password_hash, verification_otp_hash, verification_otp_expires_at, email_verified)
+		 VALUES ($1, $2, $3, $4, $5, false)
+		 RETURNING id`,
+		["Alias OTP User", testEmail, passwordHash, otpHash, expiresAt],
+	);
+	const userId = insertRes.rows[0].id;
+	createdUserIds.push(userId);
+
+	const verifyRes = await fetch(`${baseUrl}/api/users/verify-otp`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ email: testEmail, otp: "123987" }),
+	});
+
+	assert.strictEqual(verifyRes.status, 200);
+	const verifyData = await verifyRes.json();
+	assert.strictEqual(verifyData.status, "ok");
+	assert.match(verifyData.message, /verified successfully/i);
+
+	const checkUser = await pool.query("SELECT email_verified FROM users WHERE id = $1", [userId]);
+	assert.strictEqual(checkUser.rows[0].email_verified, true);
+});
+
 test("Phase 2 - 7. Login blocked for unverified user (HTTP 403)", async () => {
 	const testEmail = `login_unverified_${Date.now()}@test.local`;
 	const passwordHash = await bcrypt.hash("Secret123!", 10);

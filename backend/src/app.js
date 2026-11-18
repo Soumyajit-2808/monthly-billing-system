@@ -7,7 +7,6 @@ const helmet = require("helmet");
 const { redactSensitiveData } = require("./utils/sanitizer");
 
 const healthRouter = require("./routes/health.routes");
-const dbRouter = require("./routes/db.routes");
 const usersRouter = require("./routes/users.routes");
 const monthsRouter = require("./routes/months.routes");
 const dailyRecordsRouter = require("./routes/daily-records.routes");
@@ -78,7 +77,6 @@ app.get("/", (req, res) => {
 });
 
 app.use("/api/health", healthRouter);
-app.use("/api/db", dbRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/holidays", holidaysRouter);
 app.use("/api/months", monthsRouter);

@@ -45,6 +45,10 @@ test("Milestone 4B - 1. Health check returns HTTP 200 with database: connected w
 	assert.ok(typeof data.latencyMs === "number");
 	assert.ok(typeof data.uptime === "number");
 	assert.ok(data.timestamp);
+
+	// Prototype endpoint /api/db/test is removed in favor of /api/health (HTTP 404)
+	const protoRes = await fetch(`${baseUrl}/api/db/test`);
+	assert.strictEqual(protoRes.status, 404);
 });
 
 test("Milestone 4B - 2. Health check returns HTTP 503 when database connectivity fails", async () => {
