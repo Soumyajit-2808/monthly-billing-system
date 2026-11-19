@@ -1,6 +1,17 @@
 const express = require("express");
 const pool = require("../../db");
 const { authenticateToken } = require("../middleware/auth.middleware");
+const { handleDatabaseError } = require("../utils/db-error-handler");
+const {
+	validatePositiveInteger,
+	validateActorId,
+	validateDateString,
+	validateDateInMonth,
+	validateQuantityFormat,
+	validateCommodityQuantityUnit,
+	validateReason,
+	validateIncidentType,
+} = require("../utils/inventory-validation");
 
 const router = express.Router();
 
@@ -17,11 +28,12 @@ router.get("/", authenticateToken, async (req, res) => {
 				m.opening_oil,
 				m.opening_salt,
 				m.created_at,
+				COALESCE((to_jsonb(m.*)->>'status'), 'DRAFT') AS status,
 				COUNT(d.id)::int AS daily_record_count
 			FROM months m
 			LEFT JOIN daily_records d ON m.id = d.month_id
 			WHERE m.user_id = $1
-			GROUP BY m.id
+			GROUP BY m.id, m.month, m.year, m.opening_rice, m.opening_dal, m.opening_oil, m.opening_salt, m.created_at, to_jsonb(m.*)->>'status'
 			ORDER BY m.year DESC, m.month DESC`,
 			[req.user.userId],
 		);
@@ -55,7 +67,8 @@ router.get("/:monthId", authenticateToken, async (req, res) => {
 				opening_oil,
 				opening_salt,
 				created_at,
-				user_id
+				user_id,
+				COALESCE((to_jsonb(months.*)->>'status'), 'DRAFT') AS status
 			FROM months
 			WHERE id = $1 AND user_id = $2`,
 			[monthId, req.user.userId],
@@ -345,6 +358,471 @@ router.delete("/:monthId", authenticateToken, async (req, res) => {
 			status: "error",
 			message: "Failed to delete month",
 		});
+	}
+});
+
+// ----------------------------------------------------------------------------
+// Milestone 7B: Month Lifecycle Routes
+// ----------------------------------------------------------------------------
+
+// POST /api/months/:id/submit - Submit a month (triggers validation gate)
+router.post("/:id/submit", authenticateToken, async (req, res) => {
+	const actorError = validateActorId(req.user && req.user.userId);
+	if (actorError) {
+		return res.status(401).json({ status: "error", message: actorError });
+	}
+	const actorId = Number(req.user.userId);
+
+	const idError = validatePositiveInteger(req.params.id, "Month ID");
+	if (idError) {
+		return res.status(400).json({ status: "error", message: idError });
+	}
+	const monthId = Number(req.params.id);
+
+	try {
+		// Month ownership check
+		const checkResult = await pool.query(
+			"SELECT id, user_id, status FROM months WHERE id = $1",
+			[monthId],
+		);
+		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		await pool.query("SELECT fn_submit_month($1, $2)", [monthId, actorId]);
+
+		return res.json({
+			status: "ok",
+			message: "Month submitted successfully",
+		});
+	} catch (error) {
+		return handleDatabaseError(error, res);
+	}
+});
+
+// POST /api/months/:id/retract - Retract a submitted month back to DRAFT
+router.post("/:id/retract", authenticateToken, async (req, res) => {
+	const actorError = validateActorId(req.user && req.user.userId);
+	if (actorError) {
+		return res.status(401).json({ status: "error", message: actorError });
+	}
+	const actorId = Number(req.user.userId);
+
+	const idError = validatePositiveInteger(req.params.id, "Month ID");
+	if (idError) {
+		return res.status(400).json({ status: "error", message: idError });
+	}
+	const monthId = Number(req.params.id);
+
+	const { reason } = req.body || {};
+	const reasonError = validateReason(reason, "Retraction reason");
+	if (reasonError) {
+		return res.status(400).json({ status: "error", message: reasonError });
+	}
+
+	try {
+		// Month ownership check
+		const checkResult = await pool.query(
+			"SELECT id, user_id, status FROM months WHERE id = $1",
+			[monthId],
+		);
+		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		await pool.query("SELECT fn_retract_month($1, $2, $3)", [
+			monthId,
+			actorId,
+			reason.trim(),
+		]);
+
+		return res.json({
+			status: "ok",
+			message: "Month retracted successfully",
+		});
+	} catch (error) {
+		return handleDatabaseError(error, res);
+	}
+});
+
+// POST /api/months/:id/finalize - Finalize (lock permanently) a month
+router.post("/:id/finalize", authenticateToken, async (req, res) => {
+	const actorError = validateActorId(req.user && req.user.userId);
+	if (actorError) {
+		return res.status(401).json({ status: "error", message: actorError });
+	}
+	const actorId = Number(req.user.userId);
+
+	const idError = validatePositiveInteger(req.params.id, "Month ID");
+	if (idError) {
+		return res.status(400).json({ status: "error", message: idError });
+	}
+	const monthId = Number(req.params.id);
+
+	try {
+		// Month ownership check
+		const checkResult = await pool.query(
+			"SELECT id, user_id, status FROM months WHERE id = $1",
+			[monthId],
+		);
+		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		await pool.query("SELECT fn_finalize_month($1, $2)", [monthId, actorId]);
+
+		return res.json({
+			status: "ok",
+			message: "Month finalized successfully",
+		});
+	} catch (error) {
+		return handleDatabaseError(error, res);
+	}
+});
+
+// ----------------------------------------------------------------------------
+// Milestone 7B: Inventory Movement Routes
+// ----------------------------------------------------------------------------
+
+// POST /api/months/:monthId/inventory/borrowed-inflows - Record borrowed stock inflow
+router.post("/:monthId/inventory/borrowed-inflows", authenticateToken, async (req, res) => {
+	const actorError = validateActorId(req.user && req.user.userId);
+	if (actorError) {
+		return res.status(401).json({ status: "error", message: actorError });
+	}
+	const actorId = Number(req.user.userId);
+
+	const idError = validatePositiveInteger(req.params.monthId, "Month ID");
+	if (idError) {
+		return res.status(400).json({ status: "error", message: idError });
+	}
+	const monthId = Number(req.params.monthId);
+
+	const { event_date, commodity, quantity, unit, lender, notes } = req.body || {};
+
+	const dateError = validateDateString(event_date, "Event date");
+	if (dateError) {
+		return res.status(400).json({ status: "error", message: dateError });
+	}
+
+	const stockError = validateCommodityQuantityUnit(commodity, quantity, unit, {
+		allowSigned: false,
+	});
+	if (stockError) {
+		return res.status(400).json({ status: "error", message: stockError });
+	}
+
+	if (!lender || typeof lender !== "string" || lender.trim().length === 0) {
+		return res.status(400).json({ status: "error", message: "Lender is required" });
+	}
+
+	try {
+		// Month ownership check with authoritative month and year
+		const checkResult = await pool.query(
+			"SELECT id, user_id, status, month, year FROM months WHERE id = $1",
+			[monthId],
+		);
+		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		const targetMonth = checkResult.rows[0];
+		// Verify event_date belongs to target month/year
+		const monthBoundError = validateDateInMonth(
+			event_date,
+			targetMonth.month,
+			targetMonth.year,
+			"Event date",
+		);
+		if (monthBoundError) {
+			return res.status(400).json({ status: "error", message: monthBoundError });
+		}
+
+		const result = await pool.query(
+			"SELECT fn_record_borrowed_inflow($1, $2, $3, $4, $5, $6, $7, $8) AS event_id",
+			[
+				monthId,
+				event_date,
+				commodity.toLowerCase(),
+				Number(quantity),
+				unit,
+				lender.trim(),
+				notes ? String(notes).trim() : null,
+				actorId,
+			],
+		);
+
+		return res.status(201).json({
+			status: "ok",
+			message: "Borrowed inflow recorded successfully",
+			eventId: result.rows[0].event_id,
+		});
+	} catch (error) {
+		return handleDatabaseError(error, res);
+	}
+});
+
+// POST /api/months/:monthId/inventory/repayments - Record repayment of borrowed stock
+router.post("/:monthId/inventory/repayments", authenticateToken, async (req, res) => {
+	const actorError = validateActorId(req.user && req.user.userId);
+	if (actorError) {
+		return res.status(401).json({ status: "error", message: actorError });
+	}
+	const actorId = Number(req.user.userId);
+
+	const idError = validatePositiveInteger(req.params.monthId, "Repayment Month ID");
+	if (idError) {
+		return res.status(400).json({ status: "error", message: idError });
+	}
+	const repaymentMonthId = Number(req.params.monthId);
+
+	const { event_date, borrowing_event_id, quantity, recipient, notes } = req.body || {};
+
+	const dateError = validateDateString(event_date, "Event date");
+	if (dateError) {
+		return res.status(400).json({ status: "error", message: dateError });
+	}
+
+	const borrowingIdError = validatePositiveInteger(borrowing_event_id, "Borrowing Event ID");
+	if (borrowingIdError) {
+		return res.status(400).json({ status: "error", message: borrowingIdError });
+	}
+
+	const qtyFormatError = validateQuantityFormat(quantity, { allowSigned: false });
+	if (qtyFormatError) {
+		return res.status(400).json({ status: "error", message: qtyFormatError });
+	}
+
+	try {
+		// 1. Verify repayment month exists and belongs to authenticated user
+		const monthResult = await pool.query(
+			"SELECT id, user_id, status, month, year FROM months WHERE id = $1",
+			[repaymentMonthId],
+		);
+		if (monthResult.rows.length === 0 || monthResult.rows[0].user_id !== actorId) {
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		const repaymentMonth = monthResult.rows[0];
+		// Verify event_date belongs to repayment month/year
+		const monthBoundError = validateDateInMonth(
+			event_date,
+			repaymentMonth.month,
+			repaymentMonth.year,
+			"Repayment event date",
+		);
+		if (monthBoundError) {
+			return res.status(400).json({ status: "error", message: monthBoundError });
+		}
+
+		// 2. Verify borrowing liability exists and its originating month belongs to authenticated user
+		const liabilityResult = await pool.query(
+			`SELECT b.id, b.originating_month_id, b.borrowed_quantity, b.repaid_quantity, b.commodity, b.unit, m.user_id
+			 FROM borrowed_stock_liabilities b
+			 JOIN months m ON b.originating_month_id = m.id
+			 WHERE b.borrowing_event_id = $1`,
+			[Number(borrowing_event_id)],
+		);
+		if (liabilityResult.rows.length === 0 || liabilityResult.rows[0].user_id !== actorId) {
+			return res.status(404).json({ status: "error", message: "Borrowing event not found" });
+		}
+
+		const liability = liabilityResult.rows[0];
+		// Commodity and unit precision validation
+		const commodityQtyError = validateCommodityQuantityUnit(
+			liability.commodity,
+			quantity,
+			liability.unit,
+			{ allowSigned: false },
+		);
+		if (commodityQtyError) {
+			return res.status(400).json({ status: "error", message: commodityQtyError });
+		}
+
+		const result = await pool.query(
+			"SELECT fn_record_borrowed_repayment($1, $2, $3, $4, $5, $6, $7) AS event_id",
+			[
+				repaymentMonthId,
+				event_date,
+				Number(borrowing_event_id),
+				Number(quantity),
+				recipient ? String(recipient).trim() : null,
+				notes ? String(notes).trim() : null,
+				actorId,
+			],
+		);
+
+		return res.status(201).json({
+			status: "ok",
+			message: "Borrowed repayment recorded successfully",
+			eventId: result.rows[0].event_id,
+		});
+	} catch (error) {
+		return handleDatabaseError(error, res);
+	}
+});
+
+// POST /api/months/:monthId/inventory/repayment-reversals - Record repayment reversal
+router.post("/:monthId/inventory/repayment-reversals", authenticateToken, async (req, res) => {
+	const actorError = validateActorId(req.user && req.user.userId);
+	if (actorError) {
+		return res.status(401).json({ status: "error", message: actorError });
+	}
+	const actorId = Number(req.user.userId);
+
+	const idError = validatePositiveInteger(req.params.monthId, "Reversal Month ID");
+	if (idError) {
+		return res.status(400).json({ status: "error", message: idError });
+	}
+	const reversalMonthId = Number(req.params.monthId);
+
+	const { event_date, target_repayment_id, quantity, notes } = req.body || {};
+
+	const dateError = validateDateString(event_date, "Event date");
+	if (dateError) {
+		return res.status(400).json({ status: "error", message: dateError });
+	}
+
+	const targetIdError = validatePositiveInteger(
+		target_repayment_id,
+		"Target Repayment Event ID",
+	);
+	if (targetIdError) {
+		return res.status(400).json({ status: "error", message: targetIdError });
+	}
+
+	const qtyFormatError = validateQuantityFormat(quantity, { allowSigned: false });
+	if (qtyFormatError) {
+		return res.status(400).json({ status: "error", message: qtyFormatError });
+	}
+
+	try {
+		// 1. Verify reversal month exists and belongs to authenticated user
+		const monthResult = await pool.query(
+			"SELECT id, user_id, status FROM months WHERE id = $1",
+			[reversalMonthId],
+		);
+		if (monthResult.rows.length === 0 || monthResult.rows[0].user_id !== actorId) {
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		// 2. Verify target repayment event exists and belongs to user's month
+		const eventResult = await pool.query(
+			`SELECT e.id, e.month_id, e.commodity, e.unit, e.quantity, m.user_id
+			 FROM inventory_events e
+			 JOIN months m ON e.month_id = m.id
+			 WHERE e.id = $1 AND e.event_type = 'BORROWED_REPAYMENT'`,
+			[Number(target_repayment_id)],
+		);
+		if (eventResult.rows.length === 0 || eventResult.rows[0].user_id !== actorId) {
+			return res.status(404).json({
+				status: "error",
+				message: "Target repayment event not found",
+			});
+		}
+
+		const repayEvent = eventResult.rows[0];
+		const commodityQtyError = validateCommodityQuantityUnit(
+			repayEvent.commodity,
+			quantity,
+			repayEvent.unit,
+			{ allowSigned: false },
+		);
+		if (commodityQtyError) {
+			return res.status(400).json({ status: "error", message: commodityQtyError });
+		}
+
+		const result = await pool.query(
+			"SELECT fn_record_repayment_reversal($1, $2, $3, $4, $5, $6) AS event_id",
+			[
+				reversalMonthId,
+				event_date,
+				Number(target_repayment_id),
+				Number(quantity),
+				notes ? String(notes).trim() : null,
+				actorId,
+			],
+		);
+
+		return res.status(201).json({
+			status: "ok",
+			message: "Repayment reversal recorded successfully",
+			eventId: result.rows[0].event_id,
+		});
+	} catch (error) {
+		return handleDatabaseError(error, res);
+	}
+});
+
+// POST /api/months/:monthId/inventory/physical-adjustments - Record physical adjustment
+router.post("/:monthId/inventory/physical-adjustments", authenticateToken, async (req, res) => {
+	const actorError = validateActorId(req.user && req.user.userId);
+	if (actorError) {
+		return res.status(401).json({ status: "error", message: actorError });
+	}
+	const actorId = Number(req.user.userId);
+
+	const idError = validatePositiveInteger(req.params.monthId, "Month ID");
+	if (idError) {
+		return res.status(400).json({ status: "error", message: idError });
+	}
+	const monthId = Number(req.params.monthId);
+
+	const { event_date, commodity, quantity, unit, incident_type, reason } = req.body || {};
+
+	const dateError = validateDateString(event_date, "Event date");
+	if (dateError) {
+		return res.status(400).json({ status: "error", message: dateError });
+	}
+
+	const stockError = validateCommodityQuantityUnit(commodity, quantity, unit, {
+		allowSigned: true,
+	});
+	if (stockError) {
+		return res.status(400).json({ status: "error", message: stockError });
+	}
+
+	const incidentError = validateIncidentType(incident_type);
+	if (incidentError) {
+		return res.status(400).json({ status: "error", message: incidentError });
+	}
+
+	const reasonError = validateReason(reason, "Adjustment reason");
+	if (reasonError) {
+		return res.status(400).json({ status: "error", message: reasonError });
+	}
+
+	try {
+		// Month ownership check
+		const checkResult = await pool.query(
+			"SELECT id, user_id, status FROM months WHERE id = $1",
+			[monthId],
+		);
+		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		const result = await pool.query(
+			"SELECT fn_record_physical_adjustment($1, $2, $3, $4, $5, $6, $7, $8) AS event_id",
+			[
+				monthId,
+				event_date,
+				commodity.toLowerCase(),
+				Number(quantity),
+				unit,
+				incident_type,
+				reason.trim(),
+				actorId,
+			],
+		);
+
+		return res.status(201).json({
+			status: "ok",
+			message: "Physical adjustment recorded successfully",
+			eventId: result.rows[0].event_id,
+		});
+	} catch (error) {
+		return handleDatabaseError(error, res);
 	}
 });
 
