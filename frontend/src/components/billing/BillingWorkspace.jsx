@@ -15,6 +15,8 @@ import { StockWarningBanner } from './StockWarningBanner';
 import { AlertBanner } from '../layout/AlertBanner';
 import { DeleteMonthModal } from '../history/DeleteMonthModal';
 import { PrintModal } from '../print/PrintModal';
+import { LifecycleModal } from './LifecycleModal';
+import { createRequestSequencer, loadSequencedMonth } from '../../utils/requestSequencer';
 
 export const BillingWorkspace = ({
   onOpenAuthModal,
@@ -52,6 +54,8 @@ export const BillingWorkspace = ({
 
   // Status flags
   const [currentMonthId, setCurrentMonthId] = useState(null);
+  const [monthStatus, setMonthStatus] = useState('DRAFT'); // 'DRAFT' | 'SUBMITTED' | 'LOCKED'
+  const [isLoadingMonth, setIsLoadingMonth] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [isQuickFillOpen, setIsQuickFillOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -59,8 +63,31 @@ export const BillingWorkspace = ({
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [isDeletingMonth, setIsDeletingMonth] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState(null);
+  const [lifecycleModal, setLifecycleModal] = useState({ isOpen: false, type: 'submit' });
+  const [isProcessingLifecycle, setIsProcessingLifecycle] = useState(false);
 
   const debounceTimerRef = useRef(null);
+  const loadedMonthRef = useRef(null);
+  const sequencerRef = useRef(null);
+  if (!sequencerRef.current) {
+    sequencerRef.current = createRequestSequencer();
+  }
+  const sequencer = sequencerRef.current;
+  const isReadOnly = monthStatus !== 'DRAFT';
+
+  // Invalidate any active load request when workspace unmounts
+  useEffect(() => {
+    return () => {
+      sequencer.invalidate();
+    };
+  }, [sequencer]);
+
+  // Auto-close QuickFill toolbar whenever month is not in DRAFT status
+  useEffect(() => {
+    if (monthStatus !== 'DRAFT') {
+      setIsQuickFillOpen(false);
+    }
+  }, [monthStatus]);
 
   // Sync activeMonth and activeYear props from parent
   useEffect(() => {
@@ -78,98 +105,36 @@ export const BillingWorkspace = ({
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
 
-  // 1. Load Month Data & Holidays when Month/Year changes
-  useEffect(() => {
-    let isCancelled = false;
-
-    async function loadMonth() {
-      setStatusFeedback(null);
+  // 1. Load Month Data & Holidays when Month/Year changes (with request sequencing)
+  const loadMonth = useCallback(
+    async (options = {}) => {
       setIsDirty(false);
+      await loadSequencedMonth({
+        targetMonth: options?.targetMonth ?? month,
+        targetYear: options?.targetYear ?? year,
+        isAuthenticated,
+        loadedMonth: loadedMonthRef.current,
+        options,
+        sequencer,
+        t,
+        setHolidays,
+        setCurrentMonthId,
+        setMonthStatus,
+        setOpeningStock,
+        setDailyRecords,
+        setStatusFeedback,
+        setIsLoadingMonth,
+        setLoadedMonth: (lm) => {
+          loadedMonthRef.current = lm;
+        },
+      });
+    },
+    [month, year, isAuthenticated, t, sequencer]
+  );
 
-      // Fetch official holidays for this month/year
-      let monthHolidays = [];
-      try {
-        const holidayRes = await holidaysApi.getHolidays(year, month);
-        if (holidayRes?.status === 'ok' && Array.isArray(holidayRes.holidays)) {
-          monthHolidays = holidayRes.holidays;
-          if (!isCancelled) setHolidays(monthHolidays);
-        }
-      } catch (err) {
-        console.warn('Could not fetch holidays:', err.message);
-      }
-
-      // If authenticated, check if saved month exists in database
-      if (isAuthenticated) {
-        try {
-          const listRes = await monthsApi.listMonths();
-          if (listRes?.months && Array.isArray(listRes.months)) {
-            const existing = listRes.months.find(
-              (m) => Number(m.month) === Number(month) && Number(m.year) === Number(year)
-            );
-
-            if (existing) {
-              const detailRes = await monthsApi.getMonth(existing.id);
-              if (!isCancelled && detailRes?.status === 'ok' && detailRes.month) {
-                const mData = detailRes.month;
-                setCurrentMonthId(existing.id);
-                setOpeningStock({
-                  rice: Number(mData.opening_rice || 0),
-                  dal: Number(mData.opening_dal || 0),
-                  oil: Number(mData.opening_oil || 0),
-                  salt: Number(mData.opening_salt || 0),
-                });
-
-                // Map database daily records
-                const dbRecordsMap = new Map();
-                if (Array.isArray(mData.daily_records)) {
-                  mData.daily_records.forEach((dr) => dbRecordsMap.set(dr.date, dr));
-                }
-
-                const initialDefaults = createInitialDailyRecords(year, month, monthHolidays);
-                const merged = initialDefaults.map((def) => {
-                  const saved = dbRecordsMap.get(def.date);
-                  if (saved) {
-                    return {
-                      ...def,
-                      status: saved.status || def.status,
-                      pregnant_mothers: Number(saved.pregnant_mothers || 0),
-                      lactating_mothers: Number(saved.lactating_mothers || 0),
-                      boys_6m_3y: Number(saved.boys_6m_3y || 0),
-                      girls_6m_3y: Number(saved.girls_6m_3y || 0),
-                      boys_3y_6y: Number(saved.boys_3y_6y || 0),
-                      girls_3y_6y: Number(saved.girls_3y_6y || 0),
-                      rice_received: Number(saved.rice_received || 0),
-                      dal_received: Number(saved.dal_received || 0),
-                      oil_received: Number(saved.oil_received || 0),
-                      salt_received: Number(saved.salt_received || 0),
-                    };
-                  }
-                  return def;
-                });
-
-                setDailyRecords(merged);
-                return;
-              }
-            }
-          }
-        } catch (err) {
-          console.warn('Could not check saved months:', err.message);
-        }
-      }
-
-      // Guest mode or new month: initialize fresh calendar records
-      if (!isCancelled) {
-        setCurrentMonthId(null);
-        setDailyRecords(createInitialDailyRecords(year, month, monthHolidays));
-      }
-    }
-
+  useEffect(() => {
     loadMonth();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [month, year, isAuthenticated]);
+  }, [loadMonth]);
 
   // 2. Unsaved Changes Protection (Window beforeunload)
   useEffect(() => {
@@ -250,6 +215,7 @@ export const BillingWorkspace = ({
 
   // 4. Update Single Cell in Daily Records
   const handleRecordChange = (index, field, value) => {
+    if (isReadOnly || monthStatus !== 'DRAFT') return;
     setIsDirty(true);
     setDailyRecords((prev) => {
       const updated = [...prev];
@@ -263,6 +229,7 @@ export const BillingWorkspace = ({
 
   // 5. Toggle Day Status (WORKING <-> HOLIDAY)
   const handleToggleStatus = (index) => {
+    if (isReadOnly || monthStatus !== 'DRAFT') return;
     setIsDirty(true);
     setDailyRecords((prev) => {
       const updated = [...prev];
@@ -279,6 +246,10 @@ export const BillingWorkspace = ({
 
   // 6. Quick Fill Working Days with Typical Headcounts
   const handleApplyQuickFill = (typicalCounts) => {
+    if (isReadOnly || monthStatus !== 'DRAFT') {
+      setIsQuickFillOpen(false);
+      return;
+    }
     setIsDirty(true);
     setDailyRecords((prev) =>
       prev.map((r) => {
@@ -300,6 +271,10 @@ export const BillingWorkspace = ({
 
   // 7. Clear All Daily Headcounts
   const handleClearHeadcounts = () => {
+    if (isReadOnly || monthStatus !== 'DRAFT') {
+      setIsQuickFillOpen(false);
+      return;
+    }
     setIsDirty(true);
     setDailyRecords((prev) =>
       prev.map((r) => ({
@@ -321,6 +296,7 @@ export const BillingWorkspace = ({
       const confirmSwitch = window.confirm(t('unsaved_modal_desc'));
       if (!confirmSwitch) return;
     }
+    sequencer.invalidate();
     setMonth(newMonth);
     setIsDirty(false);
     onMonthYearChange?.(newMonth, year);
@@ -332,6 +308,7 @@ export const BillingWorkspace = ({
       const confirmSwitch = window.confirm(t('unsaved_modal_desc'));
       if (!confirmSwitch) return;
     }
+    sequencer.invalidate();
     setYear(newYear);
     setIsDirty(false);
     onMonthYearChange?.(month, newYear);
@@ -353,6 +330,7 @@ export const BillingWorkspace = ({
       if (!confirmSwitch) return;
     }
 
+    sequencer.invalidate();
     setMonth(nextM);
     setYear(nextY);
     setIsDirty(false);
@@ -361,10 +339,12 @@ export const BillingWorkspace = ({
 
   // 9. Reset Month to Defaults
   const handleResetMonth = () => {
+    if (isReadOnly || monthStatus !== 'DRAFT') return;
     if (isDirty) {
       const confirmReset = window.confirm(t('unsaved_modal_desc'));
       if (!confirmReset) return;
     }
+    sequencer.invalidate();
     setOpeningStock({ rice: 0, dal: 0, oil: 0, salt: 0 });
     setDailyRecords(createInitialDailyRecords(year, month, holidays));
     setIsDirty(false);
@@ -373,8 +353,9 @@ export const BillingWorkspace = ({
 
   // 10. Delete Current Month (Authenticated)
   const handleConfirmDeleteCurrentMonth = async () => {
-    if (!currentMonthId) return;
+    if (!currentMonthId || isReadOnly || monthStatus !== 'DRAFT') return;
 
+    sequencer.invalidate();
     setIsDeletingMonth(true);
     setStatusFeedback(null);
     try {
@@ -388,6 +369,7 @@ export const BillingWorkspace = ({
           }),
         });
         setCurrentMonthId(null);
+        setMonthStatus('DRAFT');
         setShowDeleteModal(false);
         setOpeningStock({ rice: 0, dal: 0, oil: 0, salt: 0 });
         setDailyRecords(createInitialDailyRecords(year, month, holidays));
@@ -410,6 +392,7 @@ export const BillingWorkspace = ({
 
   // 11. Save Month (Authenticated Users)
   const handleSaveMonth = async () => {
+    if (isReadOnly || monthStatus !== 'DRAFT') return;
     if (!isAuthenticated) {
       onOpenAuthModal();
       return;
@@ -540,6 +523,89 @@ export const BillingWorkspace = ({
     }
   };
 
+  // 12. Lifecycle Action Handlers (Submit, Retract, Finalize)
+  const handleOpenLifecycleModal = (type) => {
+    if (type === 'submit' && monthStatus !== 'DRAFT') return;
+    if ((type === 'retract' || type === 'finalize') && monthStatus !== 'SUBMITTED') return;
+
+    if (isDirty && type === 'submit') {
+      setStatusFeedback({
+        type: 'warning',
+        message: t('config_unsaved_warning') || 'Please save changes before submitting.',
+      });
+      return;
+    }
+    setLifecycleModal({ isOpen: true, type });
+  };
+
+  const handleConfirmLifecycle = async ({ reason }) => {
+    if (!currentMonthId) return;
+
+    setIsProcessingLifecycle(true);
+    setStatusFeedback(null);
+
+    const type = lifecycleModal.type;
+
+    try {
+      let res;
+      if (type === 'submit') {
+        res = await monthsApi.submitMonth(currentMonthId);
+      } else if (type === 'retract') {
+        res = await monthsApi.retractMonth(currentMonthId, reason);
+      } else if (type === 'finalize') {
+        res = await monthsApi.finalizeMonth(currentMonthId);
+      }
+
+      if (res?.status === 'ok') {
+        setLifecycleModal((prev) => ({ ...prev, isOpen: false }));
+        let successMsg = '';
+        if (type === 'submit') {
+          successMsg = t('toast_submit_success', {
+            month: getMonthName(month),
+            year: formatDigits(year),
+          });
+        } else if (type === 'retract') {
+          successMsg = t('toast_retract_success', {
+            month: getMonthName(month),
+            year: formatDigits(year),
+          });
+        } else if (type === 'finalize') {
+          successMsg = t('toast_finalize_success', {
+            month: getMonthName(month),
+            year: formatDigits(year),
+          });
+        }
+        setStatusFeedback({
+          type: 'info',
+          message: successMsg,
+        });
+
+        // Refresh authoritative month data from backend (preserving success banner)
+        await loadMonth({ preserveFeedback: true });
+      } else {
+        throw new Error(res?.message || 'Operation failed');
+      }
+    } catch (err) {
+      let errorMsg = err.message || 'Operation failed';
+      if (err.status === 401) {
+        errorMsg = t('error_401_auth');
+      } else if (err.status === 404) {
+        errorMsg = t('error_404_month');
+      } else if (err.status === 409) {
+        errorMsg = t('error_409_conflict');
+      } else if (err.status === 422) {
+        errorMsg = t('error_422_validation');
+      }
+      setStatusFeedback({
+        type: 'danger',
+        message: errorMsg,
+      });
+      setLifecycleModal((prev) => ({ ...prev, isOpen: false }));
+    } finally {
+      setIsProcessingLifecycle(false);
+    }
+  };
+
   return (
     <div className="billing-workspace">
       {statusFeedback && (
@@ -547,6 +613,42 @@ export const BillingWorkspace = ({
           type={statusFeedback.type}
           message={statusFeedback.message}
           onDismiss={() => setStatusFeedback(null)}
+        >
+          {statusFeedback.canRetry && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                setStatusFeedback(null);
+                loadMonth();
+              }}
+              style={{
+                marginLeft: '0.75rem',
+                padding: '0.2rem 0.6rem',
+                fontSize: '0.75rem',
+                backgroundColor: 'transparent',
+                borderColor: 'currentColor',
+                color: 'inherit',
+                cursor: 'pointer',
+              }}
+            >
+              {t('btn_retry')}
+            </button>
+          )}
+        </AlertBanner>
+      )}
+
+      {/* Read-Only Notice Banner for Submitted or Locked Months */}
+      {monthStatus === 'SUBMITTED' && (
+        <AlertBanner
+          type="info"
+          message={t('readonly_submitted_notice')}
+        />
+      )}
+      {monthStatus === 'LOCKED' && (
+        <AlertBanner
+          type="warning"
+          message={t('readonly_locked_notice')}
         />
       )}
 
@@ -561,6 +663,7 @@ export const BillingWorkspace = ({
         month={month}
         year={year}
         rateStatus={rateStatus}
+        monthStatus={monthStatus}
         onMonthChange={handleMonthChange}
         onYearChange={handleYearChange}
         onNavigateMonth={handleNavigateMonth}
@@ -574,13 +677,17 @@ export const BillingWorkspace = ({
         currentMonthId={currentMonthId}
         onDeleteMonth={() => setShowDeleteModal(true)}
         onOpenPrintModal={() => setShowPrintModal(true)}
+        onSubmitMonth={() => handleOpenLifecycleModal('submit')}
+        onRetractMonth={() => handleOpenLifecycleModal('retract')}
+        onFinalizeMonth={() => handleOpenLifecycleModal('finalize')}
+        isProcessingLifecycle={isProcessingLifecycle || isLoadingMonth}
         isDirty={isDirty}
         isAuthenticated={isAuthenticated}
       />
 
-      {/* Quick Fill Tool */}
+      {/* Quick Fill Tool (DRAFT only) */}
       <QuickFillBar
-        isOpen={isQuickFillOpen}
+        isOpen={isQuickFillOpen && monthStatus === 'DRAFT'}
         onClose={() => setIsQuickFillOpen(false)}
         onApplyQuickFill={handleApplyQuickFill}
         onClearHeadcounts={handleClearHeadcounts}
@@ -589,7 +696,9 @@ export const BillingWorkspace = ({
       {/* Opening Stock Balances (Form 1) */}
       <OpeningStockPanel
         openingStock={openingStock}
+        disabled={isReadOnly}
         onChange={(newStock) => {
+          if (isReadOnly) return;
           setIsDirty(true);
           setOpeningStock(newStock);
         }}
@@ -598,6 +707,7 @@ export const BillingWorkspace = ({
       {/* Spreadsheet-like Daily Entry Grid */}
       <DailyEntryTable
         records={dailyRecords}
+        isReadOnly={isReadOnly}
         onRecordChange={handleRecordChange}
         onToggleStatus={handleToggleStatus}
       />
@@ -636,6 +746,7 @@ export const BillingWorkspace = ({
           onClose={() => setShowPrintModal(false)}
           month={month}
           year={year}
+          status={monthStatus}
           rateStatus={rateStatus}
           openingStock={openingStock}
           dailyRecords={dailyRecords}
@@ -646,6 +757,17 @@ export const BillingWorkspace = ({
           form2Daily={form2Daily}
         />
       )}
+
+      {/* Month Lifecycle Modal (Submit / Retract / Finalize) */}
+      <LifecycleModal
+        isOpen={lifecycleModal.isOpen}
+        type={lifecycleModal.type}
+        month={month}
+        year={year}
+        onClose={() => setLifecycleModal((prev) => ({ ...prev, isOpen: false }))}
+        onConfirm={handleConfirmLifecycle}
+        isProcessing={isProcessingLifecycle}
+      />
     </div>
   );
 };

@@ -10,6 +10,7 @@ export const Form2PrintView = ({
   profile,
   form2Summary,
   form2Daily,
+  status = 'DRAFT',
 }) => {
   const { t, formatDigits, formatCurrency, formatHeadcount } = useLocale();
 
@@ -128,6 +129,11 @@ export const Form2PrintView = ({
 
   return (
     <div className="printable-sheet print-portrait-sheet" id="printable-form-2" lang="bn">
+      {status === 'DRAFT' && (
+        <div className="print-watermark" aria-hidden="true">
+          {t('watermark_draft')}
+        </div>
+      )}
       <style>{`
         @page {
           size: A4 portrait;

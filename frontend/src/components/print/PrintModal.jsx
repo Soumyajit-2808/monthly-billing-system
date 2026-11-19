@@ -12,6 +12,7 @@ export const PrintModal = ({
   month,
   year,
   rateStatus = 'CURRENT',
+  status = 'DRAFT',
   openingStock,
   dailyRecords,
   profile,
@@ -242,6 +243,7 @@ export const PrintModal = ({
                 profile={profile}
                 form1Summary={calculationData.form1Summary}
                 form1Daily={calculationData.form1Daily}
+                status={status}
               />
             ) : (
               <Form2PrintView
@@ -252,6 +254,7 @@ export const PrintModal = ({
                 profile={profile}
                 form2Summary={calculationData.form2Summary}
                 form2Daily={calculationData.form2Daily}
+                status={status}
               />
             )}
           </div>

@@ -232,6 +232,24 @@ body {
   border: 1px solid var(--color-success-border);
 }
 
+.badge-draft {
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.badge-submitted {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.badge-locked {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -925,6 +943,25 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  position: relative;
+}
+
+.print-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-25deg);
+  font-size: 4.5rem;
+  font-weight: 900;
+  color: rgba(220, 38, 38, 0.08);
+  pointer-events: none;
+  z-index: 20;
+  user-select: none;
+  white-space: nowrap;
+  letter-spacing: 0.2em;
+  border: 4px dashed rgba(220, 38, 38, 0.14);
+  padding: 0.75rem 2.5rem;
+  border-radius: 12px;
 }
 
 /* Document Header */
@@ -1210,6 +1247,13 @@ body {
 
   .print-table tr {
     page-break-inside: avoid !important;
+  }
+
+  .print-watermark {
+    color: rgba(0, 0, 0, 0.08) !important;
+    border-color: rgba(0, 0, 0, 0.12) !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .print-footer {

@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient } from './client.js';
 
 export const monthsApi = {
   /**
@@ -52,6 +52,35 @@ export const monthsApi = {
     return apiClient(`/api/months/${monthId}/daily-records/batch`, {
       method: 'PUT',
       body: JSON.stringify({ daily_records: dailyRecords }),
+    });
+  },
+
+  /**
+   * Submit a draft month (transitions DRAFT -> SUBMITTED).
+   */
+  async submitMonth(monthId) {
+    return apiClient(`/api/months/${monthId}/submit`, {
+      method: 'POST',
+    });
+  },
+
+  /**
+   * Retract a submitted month back to draft (transitions SUBMITTED -> DRAFT).
+   * Requires a non-empty reason.
+   */
+  async retractMonth(monthId, reason) {
+    return apiClient(`/api/months/${monthId}/retract`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  /**
+   * Finalize and permanently lock a submitted month (transitions SUBMITTED -> LOCKED).
+   */
+  async finalizeMonth(monthId) {
+    return apiClient(`/api/months/${monthId}/finalize`, {
+      method: 'POST',
     });
   },
 };

@@ -12,12 +12,15 @@ import {
   FileText,
   Tag,
   Printer,
+  Send,
+  Lock,
 } from 'lucide-react';
 
 export const MonthConfigBar = ({
   month,
   year,
   rateStatus,
+  monthStatus = 'DRAFT',
   onMonthChange,
   onYearChange,
   onNavigateMonth,
@@ -31,6 +34,10 @@ export const MonthConfigBar = ({
   currentMonthId,
   onDeleteMonth,
   onOpenPrintModal,
+  onSubmitMonth,
+  onRetractMonth,
+  onFinalizeMonth,
+  isProcessingLifecycle = false,
   isDirty,
   isAuthenticated,
 }) => {
@@ -115,6 +122,7 @@ export const MonthConfigBar = ({
             id="config-rate-status"
             className="select-input"
             value={rateStatus}
+            disabled={monthStatus !== 'DRAFT'}
             onChange={(e) => onRateStatusChange(e.target.value)}
           >
             <option value="CURRENT">{t('config_rate_current')}</option>
@@ -124,10 +132,20 @@ export const MonthConfigBar = ({
 
         {/* Month Status Badges */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', alignSelf: 'flex-end', marginBottom: '4px' }}>
-          {isSaved ? (
-            <span className="badge badge-auth" title={`Saved in database (Month ID: ${currentMonthId})`}>
+          {monthStatus === 'LOCKED' ? (
+            <span className="badge badge-locked" title="Month is locked and permanently immutable">
+              <Lock size={12} />
+              <span>{t('status_locked')}</span>
+            </span>
+          ) : monthStatus === 'SUBMITTED' ? (
+            <span className="badge badge-submitted" title="Month is submitted and awaiting finalization">
               <CheckCircle2 size={12} />
-              <span>{t('status_saved')}</span>
+              <span>{t('status_submitted')}</span>
+            </span>
+          ) : isSaved ? (
+            <span className="badge badge-draft" title={`Saved Draft (Month ID: ${currentMonthId})`}>
+              <FileText size={12} />
+              <span>{t('status_draft')}</span>
             </span>
           ) : isAuthenticated ? (
             <span className="badge badge-guest" title="Draft bill not yet saved to database">
@@ -151,25 +169,33 @@ export const MonthConfigBar = ({
       </div>
 
       <div className="config-group">
-        <button
-          type="button"
-          className={`btn btn-sm ${isQuickFillOpen ? 'btn-primary' : 'btn-outline'}`}
-          onClick={onToggleQuickFill}
-          title={t('quick_fill_desc')}
-        >
-          <Zap size={15} />
-          <span>{t('quick_fill_title')}</span>
-        </button>
+        {/* Quick Fill Tool (DRAFT only) */}
+        {monthStatus === 'DRAFT' && (
+          <button
+            type="button"
+            className={`btn btn-sm ${isQuickFillOpen ? 'btn-primary' : 'btn-outline'}`}
+            onClick={onToggleQuickFill}
+            disabled={isProcessingLifecycle}
+            title={t('quick_fill_desc')}
+          >
+            <Zap size={15} />
+            <span>{t('quick_fill_title')}</span>
+          </button>
+        )}
 
-        <button
-          type="button"
-          className="btn btn-outline btn-sm"
-          onClick={onResetMonth}
-          title={t('profile_btn_reset')}
-        >
-          <RotateCcw size={15} />
-          <span>{t('profile_btn_reset')}</span>
-        </button>
+        {/* Reset Month (DRAFT only) */}
+        {monthStatus === 'DRAFT' && (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={onResetMonth}
+            disabled={isProcessingLifecycle}
+            title={t('profile_btn_reset')}
+          >
+            <RotateCcw size={15} />
+            <span>{t('profile_btn_reset')}</span>
+          </button>
+        )}
 
         {/* Print / PDF Preview Button (Available for all modes) */}
         <button
@@ -183,13 +209,14 @@ export const MonthConfigBar = ({
           <span>{t('print_btn_preview')}</span>
         </button>
 
-        {/* Delete Month (When authenticated and saved) */}
-        {isAuthenticated && isSaved && onDeleteMonth && (
+        {/* Delete Month (When authenticated, saved, and DRAFT) */}
+        {isAuthenticated && isSaved && monthStatus === 'DRAFT' && onDeleteMonth && (
           <button
             type="button"
             className="btn btn-outline btn-sm"
             style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger-border)' }}
             onClick={onDeleteMonth}
+            disabled={isProcessingLifecycle}
             title={t('history_btn_delete')}
           >
             <Trash2 size={15} />
@@ -197,16 +224,61 @@ export const MonthConfigBar = ({
           </button>
         )}
 
-        {isAuthenticated && (
+        {/* Save Month (DRAFT only) */}
+        {isAuthenticated && monthStatus === 'DRAFT' && (
           <button
             type="button"
             className="btn btn-primary btn-sm"
             onClick={onSaveMonth}
-            disabled={isSaving}
+            disabled={isSaving || isProcessingLifecycle}
             title={t('config_save_month')}
           >
             <Save size={15} />
             <span>{isSaving ? t('config_saving') : t('config_save_month')}</span>
+          </button>
+        )}
+
+        {/* Submit Month Action (DRAFT only, when saved) */}
+        {isAuthenticated && monthStatus === 'DRAFT' && isSaved && onSubmitMonth && (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ backgroundColor: '#059669', borderColor: '#059669', color: '#ffffff' }}
+            onClick={onSubmitMonth}
+            disabled={isSaving || isProcessingLifecycle || isDirty}
+            title={isDirty ? t('config_unsaved_warning') : t('config_submit_month')}
+          >
+            <Send size={15} />
+            <span>{t('config_submit_month')}</span>
+          </button>
+        )}
+
+        {/* Retract Month Action (SUBMITTED only) */}
+        {isAuthenticated && monthStatus === 'SUBMITTED' && onRetractMonth && (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            style={{ color: '#d97706', borderColor: '#d97706' }}
+            onClick={onRetractMonth}
+            disabled={isProcessingLifecycle}
+            title={t('config_retract_month')}
+          >
+            <RotateCcw size={15} />
+            <span>{t('config_retract_month')}</span>
+          </button>
+        )}
+
+        {/* Finalize Month Action (SUBMITTED only) */}
+        {isAuthenticated && monthStatus === 'SUBMITTED' && onFinalizeMonth && (
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={onFinalizeMonth}
+            disabled={isProcessingLifecycle}
+            title={t('config_finalize_month')}
+          >
+            <Lock size={15} />
+            <span>{t('config_finalize_month')}</span>
           </button>
         )}
       </div>

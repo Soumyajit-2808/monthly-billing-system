@@ -10,6 +10,7 @@ export const Form1PrintView = ({
   profile,
   form1Summary,
   form1Daily,
+  status = 'DRAFT',
 }) => {
   const { t, getMonthName, formatDigits, formatQty, formatHeadcount } = useLocale();
 
@@ -60,6 +61,11 @@ export const Form1PrintView = ({
 
   return (
     <div className="printable-sheet print-landscape-sheet" id="printable-form-1" lang="bn">
+      {status === 'DRAFT' && (
+        <div className="print-watermark" aria-hidden="true">
+          {t('watermark_draft')}
+        </div>
+      )}
       <style>{`
         @page {
           size: A4 landscape;

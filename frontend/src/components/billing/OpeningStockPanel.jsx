@@ -3,10 +3,11 @@ import { Package } from 'lucide-react';
 import { useLocale } from '../../context/LocaleContext';
 import { SafeNumberInput } from '../common/SafeNumberInput';
 
-export const OpeningStockPanel = ({ openingStock, onChange }) => {
+export const OpeningStockPanel = ({ openingStock, onChange, disabled = false }) => {
   const { t } = useLocale();
 
   const handleStockChange = (commodity, numValue, isValid) => {
+    if (disabled) return;
     if (!isValid) {
       onChange({
         ...openingStock,
@@ -41,6 +42,7 @@ export const OpeningStockPanel = ({ openingStock, onChange }) => {
             className="stock-card-input"
             value={openingStock.rice === 0 ? '' : openingStock.rice}
             placeholder="0.000"
+            disabled={disabled}
             aria-label={t('stock_rice')}
             onChange={(val, isValid) => handleStockChange('rice', val, isValid)}
           />
@@ -57,6 +59,7 @@ export const OpeningStockPanel = ({ openingStock, onChange }) => {
             className="stock-card-input"
             value={openingStock.dal === 0 ? '' : openingStock.dal}
             placeholder="0.000"
+            disabled={disabled}
             aria-label={t('stock_dal')}
             onChange={(val, isValid) => handleStockChange('dal', val, isValid)}
           />
@@ -73,6 +76,7 @@ export const OpeningStockPanel = ({ openingStock, onChange }) => {
             className="stock-card-input"
             value={openingStock.oil === 0 ? '' : openingStock.oil}
             placeholder="0"
+            disabled={disabled}
             aria-label={t('stock_oil')}
             onChange={(val, isValid) => handleStockChange('oil', val, isValid)}
           />
@@ -89,6 +93,7 @@ export const OpeningStockPanel = ({ openingStock, onChange }) => {
             className="stock-card-input"
             value={openingStock.salt === 0 ? '' : openingStock.salt}
             placeholder="0.000"
+            disabled={disabled}
             aria-label={t('stock_salt')}
             onChange={(val, isValid) => handleStockChange('salt', val, isValid)}
           />

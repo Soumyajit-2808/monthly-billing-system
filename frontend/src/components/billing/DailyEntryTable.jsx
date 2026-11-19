@@ -6,12 +6,14 @@ export const DailyEntryTable = ({
   records,
   onRecordChange,
   onToggleStatus,
+  isReadOnly = false,
 }) => {
   const tableRef = useRef(null);
   const { t, formatDigits, formatHeadcount, formatQty, getDayShortName } = useLocale();
 
   // Keyboard navigation handler for Arrow keys, Enter, Tab
   const handleKeyDown = (e, rowIndex, colIndex) => {
+    if (isReadOnly) return;
     let nextRow = rowIndex;
     let nextCol = colIndex;
 
@@ -45,6 +47,7 @@ export const DailyEntryTable = ({
   };
 
   const handleCellChange = (index, field, value, isValid) => {
+    if (isReadOnly) return;
     if (!isValid) {
       onRecordChange(index, field, NaN);
       return;
@@ -131,7 +134,8 @@ export const DailyEntryTable = ({
                     className={`status-toggle-btn ${
                       isWorking ? 'status-toggle-working' : 'status-toggle-holiday'
                     }`}
-                    onClick={() => onToggleStatus(idx)}
+                    onClick={() => !isReadOnly && onToggleStatus(idx)}
+                    disabled={isReadOnly}
                     title={
                       rec.isSunday && isWorking
                         ? t('sunday_working_note')
@@ -150,6 +154,7 @@ export const DailyEntryTable = ({
                     allowDecimal={false}
                     data-r={idx}
                     data-c={0}
+                    disabled={isReadOnly}
                     className={`cell-input ${!isWorking ? 'cell-holiday' : ''}`}
                     value={rec.pregnant_mothers === 0 ? '' : rec.pregnant_mothers}
                     placeholder="0"
@@ -164,6 +169,7 @@ export const DailyEntryTable = ({
                     allowDecimal={false}
                     data-r={idx}
                     data-c={1}
+                    disabled={isReadOnly}
                     className={`cell-input ${!isWorking ? 'cell-holiday' : ''}`}
                     value={rec.lactating_mothers === 0 ? '' : rec.lactating_mothers}
                     placeholder="0"
@@ -178,6 +184,7 @@ export const DailyEntryTable = ({
                     allowDecimal={false}
                     data-r={idx}
                     data-c={2}
+                    disabled={isReadOnly}
                     className={`cell-input ${!isWorking ? 'cell-holiday' : ''}`}
                     value={rec.boys_6m_3y === 0 ? '' : rec.boys_6m_3y}
                     placeholder="0"
@@ -192,6 +199,7 @@ export const DailyEntryTable = ({
                     allowDecimal={false}
                     data-r={idx}
                     data-c={3}
+                    disabled={isReadOnly}
                     className={`cell-input ${!isWorking ? 'cell-holiday' : ''}`}
                     value={rec.girls_6m_3y === 0 ? '' : rec.girls_6m_3y}
                     placeholder="0"
@@ -206,6 +214,7 @@ export const DailyEntryTable = ({
                     allowDecimal={false}
                     data-r={idx}
                     data-c={4}
+                    disabled={isReadOnly}
                     className={`cell-input ${!isWorking ? 'cell-holiday' : ''}`}
                     value={rec.boys_3y_6y === 0 ? '' : rec.boys_3y_6y}
                     placeholder="0"
@@ -220,6 +229,7 @@ export const DailyEntryTable = ({
                     allowDecimal={false}
                     data-r={idx}
                     data-c={5}
+                    disabled={isReadOnly}
                     className={`cell-input ${!isWorking ? 'cell-holiday' : ''}`}
                     value={rec.girls_3y_6y === 0 ? '' : rec.girls_3y_6y}
                     placeholder="0"
@@ -246,6 +256,7 @@ export const DailyEntryTable = ({
                     allowDecimal={true}
                     data-r={idx}
                     data-c={6}
+                    disabled={isReadOnly}
                     className="cell-input"
                     value={rec.rice_received === 0 ? '' : rec.rice_received}
                     placeholder="0"
@@ -260,6 +271,7 @@ export const DailyEntryTable = ({
                     allowDecimal={true}
                     data-r={idx}
                     data-c={7}
+                    disabled={isReadOnly}
                     className="cell-input"
                     value={rec.dal_received === 0 ? '' : rec.dal_received}
                     placeholder="0"
@@ -274,6 +286,7 @@ export const DailyEntryTable = ({
                     allowDecimal={true}
                     data-r={idx}
                     data-c={8}
+                    disabled={isReadOnly}
                     className="cell-input"
                     value={rec.oil_received === 0 ? '' : rec.oil_received}
                     placeholder="0"
@@ -288,6 +301,7 @@ export const DailyEntryTable = ({
                     allowDecimal={true}
                     data-r={idx}
                     data-c={9}
+                    disabled={isReadOnly}
                     className="cell-input"
                     value={rec.salt_received === 0 ? '' : rec.salt_received}
                     placeholder="0"

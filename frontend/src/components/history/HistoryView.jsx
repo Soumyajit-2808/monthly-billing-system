@@ -45,6 +45,7 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
         setPrintMonthData({
           month: res.month.month,
           year: res.month.year,
+          status: res.month.status || m.status || 'DRAFT',
           openingStock: {
             rice: res.month.opening_rice,
             dal: res.month.opening_dal,
@@ -341,9 +342,27 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
                             <strong style={{ fontSize: '0.9375rem', color: 'var(--color-text-main)', display: 'block' }}>
                               {monthName} {formatDigits(m.year)}
                             </strong>
-                            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                              #{formatDigits(m.month)}
-                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', marginTop: '0.125rem' }}>
+                              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                                #{formatDigits(m.month)}
+                              </span>
+                              {m.status === 'LOCKED' ? (
+                                <span className="badge badge-locked" style={{ fontSize: '0.6875rem', padding: '0.1rem 0.35rem' }}>
+                                  <Lock size={10} />
+                                  <span>{t('status_locked')}</span>
+                                </span>
+                              ) : m.status === 'SUBMITTED' ? (
+                                <span className="badge badge-submitted" style={{ fontSize: '0.6875rem', padding: '0.1rem 0.35rem' }}>
+                                  <CheckCircle2 size={10} />
+                                  <span>{t('status_submitted')}</span>
+                                </span>
+                              ) : (
+                                <span className="badge badge-draft" style={{ fontSize: '0.6875rem', padding: '0.1rem 0.35rem' }}>
+                                  <FileSpreadsheet size={10} />
+                                  <span>{t('status_draft')}</span>
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -398,16 +417,26 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
                             <ExternalLink size={13} />
                             <span>{t('history_btn_open')}</span>
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-sm"
-                            style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger-border)' }}
-                            onClick={() => setDeleteTarget(m)}
-                            title={`${t('history_btn_delete')} ${monthName} ${formatDigits(m.year)}`}
-                          >
-                            <Trash2 size={13} />
-                            <span>{t('history_btn_delete')}</span>
-                          </button>
+                          {(m.status === 'DRAFT' || !m.status) ? (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger-border)' }}
+                              onClick={() => setDeleteTarget(m)}
+                              title={`${t('history_btn_delete')} ${monthName} ${formatDigits(m.year)}`}
+                            >
+                              <Trash2 size={13} />
+                              <span>{t('history_btn_delete')}</span>
+                            </button>
+                          ) : (
+                            <span
+                              className="badge badge-locked"
+                              style={{ fontSize: '0.75rem', opacity: 0.7 }}
+                              title={m.status === 'LOCKED' ? t('readonly_locked_notice') : t('readonly_submitted_notice')}
+                            >
+                              <Lock size={12} />
+                            </span>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -439,6 +468,7 @@ export const HistoryView = ({ onOpenMonth, onOpenAuthModal, onMonthDeleted }) =>
           onClose={() => setShowPrintModal(false)}
           month={printMonthData.month}
           year={printMonthData.year}
+          status={printMonthData.status || 'DRAFT'}
           rateStatus="CURRENT"
           openingStock={printMonthData.openingStock}
           dailyRecords={printMonthData.dailyRecords}
