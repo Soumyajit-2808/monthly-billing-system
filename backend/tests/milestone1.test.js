@@ -116,14 +116,14 @@ test("2. User Profile CRUD endpoints", async () => {
 
 	// 2.2 Update profile
 	const profilePayload = {
-		centre_name: "Miradanga Centre",
-		centre_no: "236",
-		awc_code: "19338040813",
-		worker_name: "Sumitra Dutta",
-		project_name: "Balagarh ICDS Project",
-		gram_panchayat: "Guptipara No. 1 Panchayat",
-		block: "Balagarh",
-		district: "Hooghly",
+		centre_name: "Synthetic Centre",
+		centre_no: "999",
+		awc_code: "99999999999",
+		worker_name: "Synthetic Worker",
+		project_name: "Synthetic Project",
+		gram_panchayat: "Synthetic Gram Panchayat",
+		block: "Synthetic Block",
+		district: "Synthetic District",
 	};
 
 	const putRes = await fetch(`${baseUrl}/api/users/profile`, {
@@ -137,7 +137,7 @@ test("2. User Profile CRUD endpoints", async () => {
 	assert.strictEqual(putRes.status, 200);
 	const putData = await putRes.json();
 	assert.strictEqual(putData.status, "ok");
-	assert.strictEqual(putData.profile.centre_no, "236");
+	assert.strictEqual(putData.profile.centre_no, "999");
 	assert.strictEqual(putData.profile.bank_account_number, undefined);
 	assert.strictEqual(putData.profile.bank_account_full, undefined);
 	assert.strictEqual(putData.profile.bank_name, undefined);
@@ -147,8 +147,8 @@ test("2. User Profile CRUD endpoints", async () => {
 		headers: { Authorization: `Bearer ${tokenA}` },
 	});
 	const getData2 = await getRes2.json();
-	assert.strictEqual(getData2.profile.centre_no, "236");
-	assert.strictEqual(getData2.profile.worker_name, "Sumitra Dutta");
+	assert.strictEqual(getData2.profile.centre_no, "999");
+	assert.strictEqual(getData2.profile.worker_name, "Synthetic Worker");
 	assert.strictEqual(getData2.profile.bank_account_number, undefined);
 	assert.strictEqual(getData2.profile.bank_account_full, undefined);
 

@@ -71,19 +71,19 @@ test('profileOcrWorkflow - 2. Missing or uncertain fields flagged as not_found',
 test('profileOcrWorkflow - 3. Preservation of existing administrative info when OCR results are missing or uncertain', () => {
   // Existing profile has administrative details configured
   const existingFormData = {
-    centre_name: 'Miradanga Centre',
-    centre_no: '236',
-    awc_code: '19338040813',
-    project_name: 'Balagarh ICDS Project',
-    gram_panchayat: 'Guptipara No. 1',
-    block: 'Balagarh',
-    district: 'Hooghly',
+    centre_name: 'Synthetic Centre',
+    centre_no: '999',
+    awc_code: '99999999999',
+    project_name: 'Synthetic Project',
+    gram_panchayat: 'Synthetic Gram Panchayat',
+    block: 'Synthetic Block',
+    district: 'Synthetic District',
   };
 
   // OCR of a document that only contains Centre Name and Worker Name
   const partialOcr = `
-    Centre Name: Miradanga Centre Updated
-    Worker Name: Sumitra Dutta
+    Centre Name: Synthetic Centre Updated
+    Worker Name: Synthetic Worker
   `;
   const extracted = extractProfileFields(partialOcr);
   const merged = mergeExtractedFields([
@@ -99,14 +99,14 @@ test('profileOcrWorkflow - 3. Preservation of existing administrative info when 
   }
 
   // Existing administrative info must be preserved untouched
-  assert.strictEqual(updatedForm.centre_no, '236', 'Centre No preserved');
-  assert.strictEqual(updatedForm.awc_code, '19338040813', 'AWC code preserved');
-  assert.strictEqual(updatedForm.project_name, 'Balagarh ICDS Project', 'Project name preserved');
-  assert.strictEqual(updatedForm.district, 'Hooghly', 'District preserved');
+  assert.strictEqual(updatedForm.centre_no, '999', 'Centre No preserved');
+  assert.strictEqual(updatedForm.awc_code, '99999999999', 'AWC code preserved');
+  assert.strictEqual(updatedForm.project_name, 'Synthetic Project', 'Project name preserved');
+  assert.strictEqual(updatedForm.district, 'Synthetic District', 'District preserved');
 
   // New details applied
-  assert.strictEqual(updatedForm.centre_name, 'Miradanga Centre Updated');
-  assert.strictEqual(updatedForm.worker_name, 'Sumitra Dutta');
+  assert.strictEqual(updatedForm.centre_name, 'Synthetic Centre Updated');
+  assert.strictEqual(updatedForm.worker_name, 'Synthetic Worker');
 });
 
 test('profileOcrWorkflow - 4. Action A (Apply to Profile) transfers to local form without API or DB mutation', () => {
@@ -122,9 +122,9 @@ test('profileOcrWorkflow - 4. Action A (Apply to Profile) transfers to local for
   };
 
   const reviewedValues = {
-    centre_name: 'Miradanga Centre',
-    centre_no: '236',
-    worker_name: 'Sumitra Dutta',
+    centre_name: 'Synthetic Centre',
+    centre_no: '999',
+    worker_name: 'Synthetic Worker',
   };
 
   // Action A: Transfer reviewed values to React state
@@ -134,9 +134,9 @@ test('profileOcrWorkflow - 4. Action A (Apply to Profile) transfers to local for
   };
 
   // Assert state is populated
-  assert.strictEqual(localFormState.centre_name, 'Miradanga Centre');
-  assert.strictEqual(localFormState.centre_no, '236');
-  assert.strictEqual(localFormState.worker_name, 'Sumitra Dutta');
+  assert.strictEqual(localFormState.centre_name, 'Synthetic Centre');
+  assert.strictEqual(localFormState.centre_no, '999');
+  assert.strictEqual(localFormState.worker_name, 'Synthetic Worker');
 
   // Assert NO API calls occurred during Action A
   assert.strictEqual(apiCallCount, 0, 'Apply to Profile must NOT trigger API or DB calls');
@@ -151,14 +151,14 @@ test('profileOcrWorkflow - 5. Action B (Save Profile) performs standard validati
 
   // Form after Action A review
   const formToSave = {
-    centre_name: 'Miradanga Centre',
-    centre_no: '236',
-    awc_code: '19338040813',
-    worker_name: 'Sumitra Dutta',
-    project_name: 'Balagarh ICDS Project',
-    gram_panchayat: 'Guptipara No. 1',
-    block: 'Balagarh',
-    district: 'Hooghly',
+    centre_name: 'Synthetic Centre',
+    centre_no: '999',
+    awc_code: '99999999999',
+    worker_name: 'Synthetic Worker',
+    project_name: 'Synthetic Project',
+    gram_panchayat: 'Synthetic Gram Panchayat',
+    block: 'Synthetic Block',
+    district: 'Synthetic District',
   };
 
   // Validate before save
@@ -169,9 +169,9 @@ test('profileOcrWorkflow - 5. Action B (Save Profile) performs standard validati
   await mockUpdateProfileData(formToSave);
 
   assert.ok(savedPayload !== null, 'Save Profile must pass verified payload to update function');
-  assert.strictEqual(savedPayload.centre_name, 'Miradanga Centre');
-  assert.strictEqual(savedPayload.centre_no, '236');
-  assert.strictEqual(savedPayload.awc_code, '19338040813');
+  assert.strictEqual(savedPayload.centre_name, 'Synthetic Centre');
+  assert.strictEqual(savedPayload.centre_no, '999');
+  assert.strictEqual(savedPayload.awc_code, '99999999999');
   assert.strictEqual(savedPayload.bank_account_number, undefined);
   assert.strictEqual(savedPayload.bank_name, undefined);
 });

@@ -233,7 +233,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
                   id="centre_name"
                   type="text"
                   className="form-input"
-                  placeholder="e.g. Miradanga Centre"
+                  placeholder="e.g. Synthetic Centre"
                   value={formData.centre_name}
                   onChange={(e) => handleChange('centre_name', e.target.value)}
                 />
@@ -247,7 +247,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
                   id="centre_no"
                   type="text"
                   className="form-input"
-                  placeholder="e.g. 236"
+                  placeholder="e.g. 999"
                   value={formData.centre_no}
                   onChange={(e) => handleChange('centre_no', e.target.value)}
                 />
@@ -261,7 +261,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
                   id="awc_code"
                   type="text"
                   className="form-input"
-                  placeholder="e.g. 19338040813"
+                  placeholder="e.g. 99999999999"
                   value={formData.awc_code}
                   onChange={(e) => handleChange('awc_code', e.target.value)}
                 />
@@ -275,7 +275,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
                   id="worker_name"
                   type="text"
                   className="form-input"
-                  placeholder="e.g. Sumitra Dutta"
+                  placeholder="e.g. Synthetic Worker"
                   value={formData.worker_name}
                   onChange={(e) => handleChange('worker_name', e.target.value)}
                 />
@@ -299,7 +299,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
                   id="project_name"
                   type="text"
                   className="form-input"
-                  placeholder="e.g. Balagarh ICDS Project"
+                  placeholder="e.g. Synthetic Project"
                   value={formData.project_name}
                   onChange={(e) => handleChange('project_name', e.target.value)}
                 />
@@ -313,7 +313,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
                   id="gram_panchayat"
                   type="text"
                   className="form-input"
-                  placeholder="e.g. Guptipara No. 1"
+                  placeholder="e.g. Synthetic Gram Panchayat"
                   value={formData.gram_panchayat}
                   onChange={(e) => handleChange('gram_panchayat', e.target.value)}
                 />
@@ -327,7 +327,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
                   id="block"
                   type="text"
                   className="form-input"
-                  placeholder="e.g. Balagarh"
+                  placeholder="e.g. Synthetic Block"
                   value={formData.block}
                   onChange={(e) => handleChange('block', e.target.value)}
                 />
@@ -341,7 +341,7 @@ export const ProfileView = ({ onOpenAuthModal }) => {
                   id="district"
                   type="text"
                   className="form-input"
-                  placeholder="e.g. Hooghly"
+                  placeholder="e.g. Synthetic District"
                   value={formData.district}
                   onChange={(e) => handleChange('district', e.target.value)}
                 />

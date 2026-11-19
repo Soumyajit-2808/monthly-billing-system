@@ -125,8 +125,8 @@ test("Phase 5A - 3. Partial update preserves existing centre details and complem
 		},
 		body: JSON.stringify({
 			centre_name: "Permanent Centre Name",
-			centre_no: "236",
-			awc_code: "19338040813",
+			centre_no: "999",
+			awc_code: "99999999999",
 			language_preference: "bn",
 			digit_preference: "en",
 		}),
@@ -149,7 +149,7 @@ test("Phase 5A - 3. Partial update preserves existing centre details and complem
 	assert.strictEqual(partialData.profile.digit_preference, "bn");
 	assert.strictEqual(partialData.profile.language_preference, "bn", "Language preference must remain 'bn'");
 	assert.strictEqual(partialData.profile.centre_name, "Permanent Centre Name", "Centre name must be preserved");
-	assert.strictEqual(partialData.profile.awc_code, "19338040813", "AWC code must be preserved");
+	assert.strictEqual(partialData.profile.awc_code, "99999999999", "AWC code must be preserved");
 });
 
 test("Phase 5A - 4. Validation: Reject invalid language and digit preferences (HTTP 400)", async () => {

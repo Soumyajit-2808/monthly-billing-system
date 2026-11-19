@@ -48,7 +48,7 @@ test.before(async () => {
 	// Create user profile for User A to confirm profile safety
 	await pool.query(
 		`INSERT INTO user_profiles (user_id, centre_name, centre_no, worker_name)
-		 VALUES ($1, 'AWC 236 Test', '236', 'Worker A')`,
+		 VALUES ($1, 'Synthetic AWC Test', '999', 'Worker A')`,
 		[userA.id],
 	);
 });
@@ -291,7 +291,7 @@ test("Phase 4 - 7. Successful Month Deletion: Cascade delete daily records while
 	// 4. Confirm User A's profile and user record are completely untouched
 	const profileCheck = await pool.query("SELECT * FROM user_profiles WHERE user_id = $1", [userA.id]);
 	assert.strictEqual(profileCheck.rows.length, 1);
-	assert.strictEqual(profileCheck.rows[0].centre_name, "AWC 236 Test");
+	assert.strictEqual(profileCheck.rows[0].centre_name, "Synthetic AWC Test");
 
 	const userCheck = await pool.query("SELECT * FROM users WHERE id = $1", [userA.id]);
 	assert.strictEqual(userCheck.rows.length, 1);

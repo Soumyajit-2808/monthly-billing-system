@@ -345,7 +345,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                 id="register-name"
                 type="text"
                 className="form-input"
-                placeholder="e.g. Sumitra Dutta"
+                placeholder="e.g. Synthetic Worker"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 disabled={isLoading}

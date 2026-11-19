@@ -286,7 +286,7 @@ test("Phase 2 - 9. Successful login and JWT issuance", async () => {
 		`INSERT INTO users (name, email, password_hash, email_verified)
 		 VALUES ($1, $2, $3, true)
 		 RETURNING id, name, email`,
-		["Sumitra Dutta", testEmail, passwordHash],
+		["Synthetic Worker", testEmail, passwordHash],
 	);
 	const user = insertRes.rows[0];
 	createdUserIds.push(user.id);
@@ -302,7 +302,7 @@ test("Phase 2 - 9. Successful login and JWT issuance", async () => {
 	assert.strictEqual(loginData.status, "ok");
 	assert.ok(typeof loginData.token === "string" && loginData.token.length > 20);
 	assert.strictEqual(loginData.user.id, user.id);
-	assert.strictEqual(loginData.user.name, "Sumitra Dutta");
+	assert.strictEqual(loginData.user.name, "Synthetic Worker");
 	assert.strictEqual(loginData.user.email, testEmail);
 });
 
@@ -332,7 +332,7 @@ test("Phase 2 - 10. Centre Profile retrieval and default initial state", async (
 	assert.strictEqual(profileData.profile.centre_no, null);
 });
 
-test("Phase 2 - 11. Centre Profile update with Centre 236 details", async () => {
+test("Phase 2 - 11. Centre Profile update with synthetic details", async () => {
 	const testEmail = `profile_update_${Date.now()}@test.local`;
 	const passwordHash = await bcrypt.hash("ValidPass123!", 10);
 
@@ -340,21 +340,21 @@ test("Phase 2 - 11. Centre Profile update with Centre 236 details", async () => 
 		`INSERT INTO users (name, email, password_hash, email_verified)
 		 VALUES ($1, $2, $3, true)
 		 RETURNING id, name, email`,
-		["Sumitra Dutta", testEmail, passwordHash],
+		["Synthetic Worker", testEmail, passwordHash],
 	);
 	const user = insertRes.rows[0];
 	createdUserIds.push(user.id);
 	const token = jwt.generateToken(user);
 
 	const updatePayload = {
-		centre_name: "Miradanga Centre",
-		centre_no: "236",
-		awc_code: "19338040813",
-		worker_name: "Sumitra Dutta",
-		project_name: "Balagarh ICDS Project",
-		gram_panchayat: "Guptipara No. 1",
-		block: "Balagarh",
-		district: "Hooghly",
+		centre_name: "Synthetic Centre",
+		centre_no: "999",
+		awc_code: "99999999999",
+		worker_name: "Synthetic Worker",
+		project_name: "Synthetic Project",
+		gram_panchayat: "Synthetic Gram Panchayat",
+		block: "Synthetic Block",
+		district: "Synthetic District",
 	};
 
 	const putRes = await fetch(`${baseUrl}/api/users/profile`, {
@@ -369,8 +369,8 @@ test("Phase 2 - 11. Centre Profile update with Centre 236 details", async () => 
 	assert.strictEqual(putRes.status, 200);
 	const putData = await putRes.json();
 	assert.strictEqual(putData.status, "ok");
-	assert.strictEqual(putData.profile.centre_no, "236");
-	assert.strictEqual(putData.profile.worker_name, "Sumitra Dutta");
+	assert.strictEqual(putData.profile.centre_no, "999");
+	assert.strictEqual(putData.profile.worker_name, "Synthetic Worker");
 	assert.strictEqual(putData.profile.bank_account_number, undefined);
 	assert.strictEqual(putData.profile.bank_account_full, undefined);
 	assert.strictEqual(putData.profile.ifsc_code, undefined);
@@ -380,8 +380,8 @@ test("Phase 2 - 11. Centre Profile update with Centre 236 details", async () => 
 		headers: { Authorization: `Bearer ${token}` },
 	});
 	const getAgainData = await getAgainRes.json();
-	assert.strictEqual(getAgainData.profile.centre_no, "236");
-	assert.strictEqual(getAgainData.profile.project_name, "Balagarh ICDS Project");
+	assert.strictEqual(getAgainData.profile.centre_no, "999");
+	assert.strictEqual(getAgainData.profile.project_name, "Synthetic Project");
 	assert.strictEqual(getAgainData.profile.bank_account_number, undefined);
 	assert.strictEqual(getAgainData.profile.bank_account_full, undefined);
 

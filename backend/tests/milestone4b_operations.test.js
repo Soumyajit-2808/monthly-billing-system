@@ -285,24 +285,24 @@ test("Milestone 4B - 7. Profile API manages only administrative fields and exclu
 			Authorization: `Bearer ${token}`,
 		},
 		body: JSON.stringify({
-			centre_name: "Miradanga Centre",
-			centre_no: "236",
-			awc_code: "19338040813",
-			worker_name: "Sumitra Dutta",
-			project_name: "Balagarh ICDS Project",
-			gram_panchayat: "Guptipara No. 1",
-			block: "Balagarh",
-			district: "Hooghly",
-			bank_account_number: "20248660625",
-			ifsc_code: "SBIN0001409",
+			centre_name: "Synthetic Centre",
+			centre_no: "999",
+			awc_code: "99999999999",
+			worker_name: "Synthetic Worker",
+			project_name: "Synthetic Project",
+			gram_panchayat: "Synthetic Gram Panchayat",
+			block: "Synthetic Block",
+			district: "Synthetic District",
+			bank_account_number: "987654321098",
+			ifsc_code: "SBIN0009999",
 		}),
 	});
 	assert.strictEqual(putRes.status, 200);
 	const putData = await putRes.json();
 	assert.strictEqual(putData.status, "ok");
-	assert.strictEqual(putData.profile.centre_name, "Miradanga Centre");
-	assert.strictEqual(putData.profile.centre_no, "236");
-	assert.strictEqual(putData.profile.awc_code, "19338040813");
+	assert.strictEqual(putData.profile.centre_name, "Synthetic Centre");
+	assert.strictEqual(putData.profile.centre_no, "999");
+	assert.strictEqual(putData.profile.awc_code, "99999999999");
 	assert.strictEqual(putData.profile.bank_account_number, undefined);
 	assert.strictEqual(putData.profile.bank_account_full, undefined);
 	assert.strictEqual(putData.profile.ifsc_code, undefined);
@@ -314,8 +314,8 @@ test("Milestone 4B - 7. Profile API manages only administrative fields and exclu
 	assert.strictEqual(getRes.status, 200);
 	const getData = await getRes.json();
 	assert.strictEqual(getData.status, "ok");
-	assert.strictEqual(getData.profile.centre_no, "236");
-	assert.strictEqual(getData.profile.worker_name, "Sumitra Dutta");
+	assert.strictEqual(getData.profile.centre_no, "999");
+	assert.strictEqual(getData.profile.worker_name, "Synthetic Worker");
 	assert.strictEqual(getData.profile.bank_account_number, undefined);
 	assert.strictEqual(getData.profile.bank_account_full, undefined);
 	assert.strictEqual(getData.profile.bank_name, undefined);
@@ -354,7 +354,7 @@ test("Milestone 4B - 9. Sensitive data redactor sanitizes keys, tokens, credenti
 		token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOjF9",
 		api_key: "0123456789abcdef",
 		otp: "123456",
-		bank_account_number: "20248660625",
+		bank_account_number: "987654321098",
 		BANK_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef",
 		nested: {
 			jwt_secret: "secret-key",

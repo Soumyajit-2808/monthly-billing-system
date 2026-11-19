@@ -18,10 +18,10 @@ test('Formatters - 1. Digit conversions between English (0-9) and Bengali (০-�
 });
 
 test('Formatters - 2. formatDigits under both preferences', () => {
-  assert.strictEqual(formatDigits('236', 'en'), '236');
-  assert.strictEqual(formatDigits('236', 'bn'), '২৩৬');
-  assert.strictEqual(formatDigits('২৩৬', 'en'), '236');
-  assert.strictEqual(formatDigits('২৩৬', 'bn'), '২৩৬');
+  assert.strictEqual(formatDigits('999', 'en'), '999');
+  assert.strictEqual(formatDigits('999', 'bn'), '৯৯৯');
+  assert.strictEqual(formatDigits('৯৯৯', 'en'), '999');
+  assert.strictEqual(formatDigits('৯৯৯', 'bn'), '৯৯৯');
 });
 
 test('Formatters - 3. formatCurrency with both preferences', () => {

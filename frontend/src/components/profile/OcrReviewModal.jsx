@@ -349,10 +349,10 @@ export const OcrReviewModal = ({
               </h3>
 
               <div className="grid-2">
-                {renderInputField('centre_name', 'profile_centre_name', 'e.g. Miradanga Centre')}
-                {renderInputField('centre_no', 'profile_centre_no', 'e.g. 236')}
-                {renderInputField('awc_code', 'profile_awc_code', 'e.g. 19338040813')}
-                {renderInputField('worker_name', 'profile_worker_name', 'e.g. Sumitra Dutta')}
+                {renderInputField('centre_name', 'profile_centre_name', 'e.g. Synthetic Centre')}
+                {renderInputField('centre_no', 'profile_centre_no', 'e.g. 999')}
+                {renderInputField('awc_code', 'profile_awc_code', 'e.g. 99999999999')}
+                {renderInputField('worker_name', 'profile_worker_name', 'e.g. Synthetic Worker')}
               </div>
             </div>
 
@@ -364,10 +364,10 @@ export const OcrReviewModal = ({
               </h3>
 
               <div className="grid-2">
-                {renderInputField('project_name', 'profile_project_name', 'e.g. Balagarh ICDS Project')}
-                {renderInputField('gram_panchayat', 'profile_gram_panchayat', 'e.g. Guptipara No. 1')}
-                {renderInputField('block', 'profile_block', 'e.g. Balagarh')}
-                {renderInputField('district', 'profile_district', 'e.g. Hooghly')}
+                {renderInputField('project_name', 'profile_project_name', 'e.g. Synthetic Project')}
+                {renderInputField('gram_panchayat', 'profile_gram_panchayat', 'e.g. Synthetic Gram Panchayat')}
+                {renderInputField('block', 'profile_block', 'e.g. Synthetic Block')}
+                {renderInputField('district', 'profile_district', 'e.g. Synthetic District')}
               </div>
             </div>
           </form>

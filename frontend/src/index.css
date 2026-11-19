@@ -911,6 +911,14 @@ body {
   font-family: var(--font-family);
 }
 
+/* Simulated A4 Portrait for Form 2 (Screen Preview) */
+.print-paper-wrapper:has(#printable-form-2),
+.print-paper-wrapper:has(.print-portrait-sheet) {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 6mm 6mm;
+}
+
 /* Printable Document Inner */
 .printable-sheet {
   width: 100%;
@@ -1208,4 +1216,427 @@ body {
     page-break-inside: avoid !important;
     margin-top: 0.6rem !important;
   }
+}
+
+/* ==========================================================================
+   PHYSICAL FORM 2 VOUCHER PRINT & SCREEN STYLING
+   ========================================================================== */
+#printable-form-2 {
+  font-family: var(--font-family);
+  color: #000000;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#printable-form-2 .f2-header {
+  margin-bottom: 2mm;
+}
+
+#printable-form-2 .f2-top-meta {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8mm;
+  font-size: 7.2pt;
+  font-weight: 600;
+  margin-bottom: 1.5mm;
+  color: #000000;
+}
+
+#printable-form-2 .f2-title-block {
+  text-align: center;
+}
+
+#printable-form-2 .f2-main-title {
+  font-size: 9.5pt;
+  font-weight: 700;
+  color: #000000;
+  margin: 0;
+  line-height: 1.2;
+}
+
+#printable-form-2 .f2-sub-title {
+  font-size: 8pt;
+  font-weight: 600;
+  color: #1e293b;
+  margin: 1px 0;
+}
+
+#printable-form-2 .f2-subject-pill {
+  display: inline-block;
+  font-size: 8.5pt;
+  font-weight: 700;
+  border: 1px solid #000000;
+  border-radius: 12px;
+  padding: 1px 12px;
+  margin-top: 1.5mm;
+  background-color: #f8fafc;
+  color: #000000;
+}
+
+#printable-form-2 .f2-declaration {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 4mm;
+  font-size: 7pt;
+  line-height: 1.35;
+  margin-bottom: 2mm;
+  color: #000000;
+}
+
+#printable-form-2 .f2-declaration-text {
+  flex: 1;
+  text-align: justify;
+}
+
+#printable-form-2 .f2-declaration-aside {
+  white-space: nowrap;
+  font-weight: 600;
+  text-align: right;
+  font-size: 7pt;
+}
+
+#printable-form-2 .f2-rate-summary-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: 3mm;
+  margin-bottom: 2mm;
+  border: 1px solid #000000;
+  padding: 1.5mm 2.5mm;
+  font-size: 6.8pt;
+  line-height: 1.25;
+  background-color: #fbfbfb;
+}
+
+#printable-form-2 .f2-rate-guidelines {
+  flex: 1;
+}
+
+#printable-form-2 .f2-rate-table-container {
+  flex-shrink: 0;
+}
+
+#printable-form-2 .f2-rate-table {
+  border-collapse: collapse;
+  font-size: 6.8pt;
+}
+
+#printable-form-2 .f2-rate-table th,
+#printable-form-2 .f2-rate-table td {
+  border: 1px solid #000000;
+  padding: 1.5px 3.5px;
+  color: #000000;
+}
+
+#printable-form-2 .f2-rate-table th {
+  background-color: #f1f5f9;
+  font-weight: 700;
+  text-align: center;
+}
+
+#printable-form-2 .f2-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 6.6pt;
+  line-height: 1.1;
+  margin-bottom: 2mm;
+}
+
+#printable-form-2 .f2-table th,
+#printable-form-2 .f2-table td {
+  border: 1px solid #000000;
+  padding: 1.2px 1.5px;
+  color: #000000;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#printable-form-2 .f2-table thead th {
+  background-color: #f1f5f9;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+  padding: 2px 1.5px;
+}
+
+#printable-form-2 .f2-subtotal-row td,
+#printable-form-2 .f2-subtotal-row th {
+  background-color: #f8fafc;
+  font-weight: 700;
+  border-top: 1.5px solid #000000;
+  border-bottom: 1.5px solid #000000;
+}
+
+#printable-form-2 .f2-grand-total-row th,
+#printable-form-2 .f2-grand-total-row td {
+  background-color: #f1f5f9;
+  font-weight: 700;
+  border-top: 2px solid #000000;
+  border-bottom: 2px solid #000000;
+}
+
+#printable-form-2 .bg-muted {
+  background-color: #f8fafc;
+}
+
+#printable-form-2 .bg-highlight {
+  background-color: #f1f5f9;
+}
+
+#printable-form-2 .text-muted {
+  color: #64748b;
+}
+
+#printable-form-2 .font-bold {
+  font-weight: 700;
+}
+
+#printable-form-2 .f2-footer {
+  display: grid;
+  grid-template-columns: 1.2fr 1.2fr 0.9fr;
+  gap: 3mm;
+  font-size: 6.4pt;
+  line-height: 1.25;
+  color: #000000;
+  page-break-inside: avoid;
+}
+
+#printable-form-2 .f2-footer-col {
+  border: 1px solid #000000;
+  padding: 1.5mm 2mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+}
+
+#printable-form-2 .f2-sig-space {
+  margin-top: 3mm;
+}
+
+#printable-form-2 .f2-sig-line {
+  border-bottom: 1px solid #000000;
+  margin-bottom: 2px;
+}
+
+/* ==========================================================================
+   PHYSICAL FORM 1 COMMODITY REGISTER PRINT & SCREEN STYLING
+   ========================================================================== */
+#printable-form-1 {
+  font-family: var(--font-family);
+  color: #000000;
+  width: 100%;
+  max-width: 285mm;
+  margin: 0 auto;
+  box-sizing: border-box;
+  gap: 0;
+}
+
+#printable-form-1 .f1-header {
+  margin-bottom: 1.5mm;
+}
+
+#printable-form-1 .f1-title-block {
+  text-align: center;
+  margin-bottom: 1.5mm;
+}
+
+#printable-form-1 .f1-main-title {
+  font-size: 10.5pt;
+  font-weight: 700;
+  margin: 0 0 1px 0;
+  line-height: 1.2;
+  color: #000000;
+}
+
+#printable-form-1 .f1-sub-title {
+  font-size: 7.8pt;
+  font-weight: 600;
+  margin: 0;
+  line-height: 1.15;
+  color: #222222;
+}
+
+#printable-form-1 .f1-meta-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1.1fr 1.1fr 1.2fr 1.1fr 1.2fr;
+  gap: 1.5mm;
+  border: 1px solid #000000;
+  padding: 1.2mm 2mm;
+  font-size: 6.8pt;
+  line-height: 1.2;
+  background-color: #fafafa;
+  box-sizing: border-box;
+}
+
+#printable-form-1 .f1-meta-item {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#printable-form-1 .f1-meta-label {
+  color: #333333;
+}
+
+#printable-form-1 .f1-opening-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid #000000;
+  padding: 1mm 2.5mm;
+  margin-bottom: 1.5mm;
+  font-size: 6.8pt;
+  background-color: #f9f9f9;
+  box-sizing: border-box;
+}
+
+#printable-form-1 .f1-opening-title {
+  font-weight: 700;
+  color: #111111;
+}
+
+#printable-form-1 .f1-opening-items {
+  display: flex;
+  gap: 6mm;
+}
+
+#printable-form-1 .f1-op-item strong {
+  color: #000000;
+}
+
+#printable-form-1 .f1-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 6.5pt;
+  line-height: 1.15;
+  color: #000000;
+}
+
+#printable-form-1 .f1-table th,
+#printable-form-1 .f1-table td {
+  border: 1px solid #000000;
+  padding: 0.8px 1.5px;
+  vertical-align: middle;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#printable-form-1 .f1-table thead th {
+  background-color: #f2f2f2;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.15;
+}
+
+#printable-form-1 .f1-thead-lvl1 th {
+  padding: 1.2px 1.5px;
+  font-size: 6.8pt;
+}
+
+#printable-form-1 .f1-thead-lvl2 th {
+  padding: 1px 1px;
+  font-size: 6.2pt;
+}
+
+#printable-form-1 .f1-table tbody tr {
+  height: 3.3mm;
+}
+
+#printable-form-1 .f1-table tbody tr:nth-child(even) {
+  background-color: #fcfcfc;
+}
+
+#printable-form-1 .f1-row-holiday {
+  background-color: #f5f5f5 !important;
+}
+
+#printable-form-1 .f1-cell-sunday {
+  letter-spacing: 2px;
+  font-weight: 700;
+  color: #555555;
+  background-color: #f3f3f3;
+}
+
+#printable-form-1 .f1-cell-holiday {
+  font-weight: 700;
+  color: #444444;
+  background-color: #f3f3f3;
+  letter-spacing: 0.5px;
+}
+
+#printable-form-1 .f1-receipt-tag {
+  font-size: 5.5pt;
+  font-weight: 700;
+  color: #000000;
+  margin-left: 1.5px;
+  display: inline-block;
+}
+
+#printable-form-1 .f1-total-row th {
+  background-color: #ececec;
+  font-weight: 700;
+  padding: 1.5px 1.5px;
+  font-size: 6.8pt;
+}
+
+#printable-form-1 .f1-footer {
+  margin-top: 1.8mm;
+  page-break-inside: avoid;
+}
+
+#printable-form-1 .f1-closing-summary {
+  border: 1px solid #000000;
+  padding: 1.2mm 2.5mm;
+  font-size: 6.8pt;
+  line-height: 1.2;
+  background-color: #fafafa;
+  margin-bottom: 2mm;
+  box-sizing: border-box;
+}
+
+#printable-form-1 .f1-closing-title {
+  font-weight: 700;
+  margin-bottom: 0.8mm;
+}
+
+#printable-form-1 .f1-closing-grid {
+  display: flex;
+  gap: 8mm;
+}
+
+#printable-form-1 .f1-deficit-notice {
+  color: #b91c1c;
+  font-weight: 700;
+  font-size: 6.2pt;
+  margin-top: 0.8mm;
+}
+
+#printable-form-1 .f1-signature-area {
+  display: flex;
+  justify-content: space-between;
+  padding: 1mm 10mm 0 10mm;
+}
+
+#printable-form-1 .f1-sig-block {
+  text-align: center;
+  width: 55mm;
+}
+
+#printable-form-1 .f1-sig-line {
+  border-bottom: 1px solid #000000;
+  margin-bottom: 1.5mm;
+  height: 6mm;
+}
+
+#printable-form-1 .f1-sig-title {
+  font-size: 7.2pt;
+  font-weight: 700;
 }

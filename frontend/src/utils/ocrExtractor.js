@@ -145,7 +145,7 @@ export function extractProfileFields(rawText, overallConfidence = 0) {
       }
     } else {
       // Unlabeled single-line heuristics:
-      // Line represents Project Name? (e.g. "Balagarh ICDS Project" or "বলাগড় আইসিডিএস প্রকল্প")
+      // Line represents Project Name? (e.g. "Synthetic ICDS Project" or "সিন্থেটিক আইসিডিএস প্রকল্প")
       if (/(?:icds\s*project|আইসিডিএস\s*প্রকল্প)/i.test(line) && !/(?:officer|director|office|department)/i.test(line)) {
         setField('project_name', line, 'high', line);
       }
@@ -185,7 +185,7 @@ export function extractProfileFields(rawText, overallConfidence = 0) {
     }
   }
 
-  // D. Centre Name fallback (e.g. "Miradanga AWC" or "মিরাডাঙ্গা অঙ্গনওয়াড়ি কেন্দ্র")
+  // D. Centre Name fallback (e.g. "Synthetic AWC" or "সিন্থেটিক অঙ্গনওয়াড়ি কেন্দ্র")
   if (result.centre_name.confidence === 'not_found') {
     const cMatch = text.match(/([^\n]+(?:anganwadi\s*centre|awc|অঙ্গনওয়াড়ি\s*কেন্দ্র)[^\n]*)/i);
     if (cMatch && cMatch[1].length < 80) {

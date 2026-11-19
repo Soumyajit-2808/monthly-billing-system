@@ -11,224 +11,312 @@ export const Form2PrintView = ({
   form2Summary,
   form2Daily,
 }) => {
-  const { t, getMonthName, getDayShortName, formatDigits, formatCurrency, formatHeadcount } = useLocale();
+  const { t, formatDigits, formatCurrency, formatHeadcount } = useLocale();
+
+  const cleanField = (val) => {
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      return trimmed.length > 0 ? trimmed : null;
+    }
+    if (val !== null && val !== undefined) {
+      return String(val).trim() || null;
+    }
+    return null;
+  };
+
+  const projectName = cleanField(profile?.project_name);
+  const district = cleanField(profile?.district);
+  const centreNo = cleanField(profile?.centre_no);
+  const gramPanchayat = cleanField(profile?.gram_panchayat);
+  const workerName = cleanField(profile?.worker_name);
 
   const {
     group1Rows,
     subtotalGroup1,
     group2Rows,
     subtotalGroup2,
-    sundayRows,
-    subtotalSunday,
     grandTotal,
+    rateSummary,
   } = partitionForm2IntoSections(dailyRecords || [], form2Daily || []);
 
   // Reconcile with form2Summary from backend API if available
   const displayGrandTotal = {
     ...grandTotal,
-    vegTotal: form2Summary?.vegetables ?? grandTotal.vegTotal,
-    potatoTotal: form2Summary?.potato ?? grandTotal.potatoTotal,
-    eggTotal: form2Summary?.egg ?? grandTotal.eggTotal,
     chatuTotal: form2Summary?.chatu ?? grandTotal.chatuTotal,
+    vegTotal: form2Summary?.vegetables ?? grandTotal.vegTotal,
+    eggTotal: form2Summary?.egg ?? grandTotal.eggTotal,
+    potatoTotal: form2Summary?.potato ?? grandTotal.potatoTotal,
+    othersTotal: 0,
     dailyTotalClaim: form2Summary?.total ?? grandTotal.dailyTotalClaim,
+  };
+
+  const daysInMonth = new Date(Number(year), Number(month), 0).getDate();
+  const yrShort = Number(year) % 100;
+  const startDateStr = `${formatDigits(1)}.${formatDigits(Number(month))}.${formatDigits(yrShort)}`;
+  const endDateStr = `${formatDigits(daysInMonth)}.${formatDigits(Number(month))}.${formatDigits(yrShort)}`;
+  const totalClaimDays = rateSummary?.totalDays ?? (group1Rows.length + group2Rows.length);
+  const totalBeneficiariesCount = rateSummary?.totalBeneficiaries ?? displayGrandTotal.totalBeneficiaries;
+
+  const formatDateShort = (dateStr) => {
+    if (!dateStr) return '';
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return dateStr;
+    const d = Number(parts[2]);
+    const m = Number(parts[1]);
+    const y = Number(parts[0]) % 100;
+    return `${formatDigits(d)}.${formatDigits(m)}.${formatDigits(y)}`;
   };
 
   const renderSectionRows = (rows) => {
     return rows.map((row) => {
-      const isHoliday = row.status === 'HOLIDAY';
-      const dayNum = Number(row.date.split('-')[2]);
-
       return (
-        <tr key={row.date} className={isHoliday ? 'row-holiday' : ''}>
-          <td className="text-center bold">{formatDigits(dayNum)}</td>
-          <td className="text-center">{getDayShortName(row.day)}</td>
-          <td className="text-center" style={{ fontSize: '7.5pt' }}>
-            {isHoliday ? t('status_holiday') : t('status_working')}
-          </td>
+        <tr key={row.date}>
+          <td className="text-center font-bold">{formatDateShort(row.date)}</td>
 
-          {/* 6 Headcount Breakdown */}
+          {/* Mothers */}
           <td className="text-right">{formatHeadcount(row.pregnant)}</td>
           <td className="text-right">{formatHeadcount(row.lactating)}</td>
-          <td className="text-right bold">{formatHeadcount(row.totalMothers)}</td>
+          <td className="text-right font-bold">{formatHeadcount(row.totalMothers)}</td>
+
+          {/* Children Breakdown */}
           <td className="text-right">{formatHeadcount(row.boys6m3y)}</td>
           <td className="text-right">{formatHeadcount(row.girls6m3y)}</td>
           <td className="text-right">{formatHeadcount(row.boys3y6y)}</td>
           <td className="text-right">{formatHeadcount(row.girls3y6y)}</td>
-          <td className="text-right bold">{formatHeadcount(row.totalChildren)}</td>
-          <td className="text-right bold" style={{ backgroundColor: '#f1f5f9' }}>
-            {formatHeadcount(row.totalBeneficiaries)}
-          </td>
 
-          {/* Commodity Costs */}
-          <td className="text-right">{row.vegTotal > 0 ? formatCurrency(row.vegTotal) : '—'}</td>
-          <td className="text-right">{row.potatoTotal > 0 ? formatCurrency(row.potatoTotal) : '—'}</td>
-          <td className="text-right">{row.eggTotal > 0 ? formatCurrency(row.eggTotal) : '—'}</td>
+          {/* Total Children & Beneficiaries */}
+          <td className="text-right font-bold">{formatHeadcount(row.totalChildren)}</td>
+          <td className="text-right font-bold bg-muted">{formatHeadcount(row.totalBeneficiaries)}</td>
+
+          {/* Commodity Amounts (Physical order: Chatu, Veg, Egg, Potato, Others, Total) */}
           <td className="text-right">{row.chatuTotal > 0 ? formatCurrency(row.chatuTotal) : '—'}</td>
-          <td className="text-right bold" style={{ backgroundColor: '#f8fafc' }}>
-            {formatCurrency(row.dailyTotalClaim)}
-          </td>
+          <td className="text-right">{row.vegTotal > 0 ? formatCurrency(row.vegTotal) : '—'}</td>
+          <td className="text-right">{row.eggTotal > 0 ? formatCurrency(row.eggTotal) : '—'}</td>
+          <td className="text-right">{row.potatoTotal > 0 ? formatCurrency(row.potatoTotal) : '—'}</td>
+          <td className="text-center text-muted">—</td>
+          <td className="text-right font-bold bg-highlight">{formatCurrency(row.dailyTotalClaim)}</td>
         </tr>
       );
     });
   };
 
-  const renderSubtotalRow = (label, subtotal) => (
-    <tr className="row-subtotal">
-      <th colSpan={3} className="text-center bold">{label}</th>
-      <th className="text-right">{formatHeadcount(subtotal.pregnant)}</th>
-      <th className="text-right">{formatHeadcount(subtotal.lactating)}</th>
-      <th className="text-right bold">{formatHeadcount(subtotal.totalMothers)}</th>
-      <th className="text-right">{formatHeadcount(subtotal.boys6m3y)}</th>
-      <th className="text-right">{formatHeadcount(subtotal.girls6m3y)}</th>
-      <th className="text-right">{formatHeadcount(subtotal.boys3y6y)}</th>
-      <th className="text-right">{formatHeadcount(subtotal.girls3y6y)}</th>
-      <th className="text-right bold">{formatHeadcount(subtotal.totalChildren)}</th>
-      <th className="text-right bold">{formatHeadcount(subtotal.totalBeneficiaries)}</th>
+  const renderSubtotalRow = (daysCount, subtotal, isGroup1) => (
+    <tr className="f2-subtotal-row">
+      <td className="text-center font-bold">
+        {t('table_total_days') || 'মোট দিন'} {formatDigits(daysCount)}
+      </td>
+      <td className="text-right">{formatHeadcount(subtotal.pregnant)}</td>
+      <td className="text-right">{formatHeadcount(subtotal.lactating)}</td>
+      <td className="text-right font-bold">{formatHeadcount(subtotal.totalMothers)}</td>
 
-      <th className="text-right bold">{formatCurrency(subtotal.vegTotal)}</th>
-      <th className="text-right bold">{formatCurrency(subtotal.potatoTotal)}</th>
-      <th className="text-right bold">{formatCurrency(subtotal.eggTotal)}</th>
-      <th className="text-right bold">{formatCurrency(subtotal.chatuTotal)}</th>
-      <th className="text-right bold">{formatCurrency(subtotal.dailyTotalClaim)}</th>
+      <td className="text-right">{formatHeadcount(subtotal.boys6m3y)}</td>
+      <td className="text-right">{formatHeadcount(subtotal.girls6m3y)}</td>
+      <td className="text-right">{formatHeadcount(subtotal.boys3y6y)}</td>
+      <td className="text-right">{formatHeadcount(subtotal.girls3y6y)}</td>
+
+      <td className="text-right font-bold">{formatHeadcount(subtotal.totalChildren)}</td>
+      <td className="text-right font-bold bg-muted">{formatHeadcount(subtotal.totalBeneficiaries)}</td>
+
+      <td className="text-right font-bold">{isGroup1 ? formatCurrency(subtotal.chatuTotal) : '—'}</td>
+      <td className="text-right font-bold">{!isGroup1 ? formatCurrency(subtotal.vegTotal) : '—'}</td>
+      <td className="text-right font-bold">{formatCurrency(subtotal.eggTotal)}</td>
+      <td className="text-right font-bold">{formatCurrency(subtotal.potatoTotal)}</td>
+      <td className="text-center text-muted font-bold">—</td>
+      <td className="text-right font-bold bg-highlight">{formatCurrency(subtotal.dailyTotalClaim)}</td>
     </tr>
   );
 
   return (
-    <div className="printable-sheet" id="printable-form-2" lang="bn">
+    <div className="printable-sheet print-portrait-sheet" id="printable-form-2" lang="bn">
+      <style>{`
+        @page {
+          size: A4 portrait;
+          margin: 6mm;
+        }
+      `}</style>
+
       {/* 1. Header Information */}
-      <header className="print-header">
-        <div className="print-title-box">
-          <h1 className="print-main-title">{t('print_form2_title')}</h1>
-          <p className="print-sub-title">{t('print_form2_subtitle')}</p>
+      <header className="f2-header">
+        <div className="f2-top-meta">
+          <span>S. V. No.- ________</span>
+          <span>গ্রাম পঞ্চায়েতঃ {gramPanchayat || '________________'}</span>
+          <span>আঃ কেন্দ্র নং- {centreNo ? formatDigits(centreNo) : '________'}</span>
+          <span>বিল নং- ________</span>
         </div>
 
-        <div className="print-meta-grid">
-          <div className="meta-item">
-            <span className="meta-label">{t('profile_centre_no')}:</span>{' '}
-            <strong className="meta-val">{profile?.centre_no ? formatDigits(profile.centre_no) : '—'}</strong>
+        <div className="f2-title-block">
+          <div className="f2-voucher-title" style={{ fontSize: '7.5pt', fontWeight: 700, color: '#334155', marginBottom: '1mm' }}>
+            মাসিক প্রাত্যহিক খরচের ভাউচার (ফরম ২) / MONTHLY CONTINGENT VOUCHER (FORM 2)
           </div>
-          <div className="meta-item">
-            <span className="meta-label">{t('profile_centre_name')}:</span>{' '}
-            <strong className="meta-val">{profile?.centre_name || '—'}</strong>
-          </div>
-          <div className="meta-item">
-            <span className="meta-label">{t('profile_project_name')}:</span>{' '}
-            <span className="meta-val">{profile?.project_name || '—'}</span>
-          </div>
-          <div className="meta-item">
-            <span className="meta-label">{t('profile_worker_name')}:</span>{' '}
-            <span className="meta-val">{profile?.worker_name || '—'}</span>
-          </div>
-          <div className="meta-item">
-            <span className="meta-label">{t('config_month')}:</span>{' '}
-            <strong className="meta-val">{getMonthName(month)} {formatDigits(year)}</strong>
-          </div>
-          <div className="meta-item">
-            <span className="meta-label">{t('config_rate_status')}:</span>{' '}
-            <span className="meta-val">
-              {rateStatus === 'CURRENT' ? t('config_rate_current') : t('config_rate_previous')}
-            </span>
+          <h1 className="f2-main-title">মাননীয় শিশু বিকাশ প্রকল্প আধিকারিক সমীপেষু</h1>
+          <p className="f2-sub-title">
+            {projectName ? `${projectName}, ` : '________________, '}
+            {district || '________________'}
+          </p>
+          <div>
+            <span className="f2-subject-pill">বিষয়-সব্জী, ডিম খরচ প্রাপ্তির আবেদন</span>
           </div>
         </div>
       </header>
 
-      {/* 2. Main Three-Section Table */}
-      <table className="print-table print-table-f2" aria-label="Form 2 Voucher Cost Claims Table">
+      {/* 2. Declaration Paragraph */}
+      <section className="f2-declaration" aria-label="Official Declaration">
+        <div className="f2-declaration-text">
+          মহাশয় / মহাশয়া,
+          <br />
+          আমার কেন্দ্রে {formatDigits(year)} সালের {startDateStr} হইতে {endDateStr} পর্যন্ত {formatDigits(totalClaimDays)} দিনের মোট {formatDigits(totalBeneficiariesCount)} জনের সব্জী এবং ডিম বাবদ প্রাত্যহিক খরচের হিসাব দেখন হইল। উক্ত খাদ্য বাবদ মোট {formatCurrency(displayGrandTotal.dailyTotalClaim)} টাকা আমি ব্যক্তিগত খাতে খরচ করিয়াছি। খরচের বিবরণ অপর পৃষ্ঠায় দেওয়া হইল। উক্ত টাকা আমাকে দেওয়া হউক।
+        </div>
+        <div className="f2-declaration-aside">
+          <div>আপাততঃ কিস্তিতে-</div>
+          <div style={{ marginTop: '3px' }}>
+            অঙ্গনওয়াড়ী কর্মীঃ {workerName || '________________'}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Rate and Attendance Summary Box */}
+      <section className="f2-rate-summary-box" aria-label="Rate and Schedule Summary">
+        <div className="f2-rate-guidelines">
+          <div className="font-bold" style={{ marginBottom: '2px' }}>সরকারী আদেশে প্রাত্যহিক খরচের নির্দেশ</div>
+          <div>• গর্ভবতী ও প্রসূতি মা দৈনিক মাথা পিছু</div>
+          <div>• অপুষ্ট শিশু (৩য় ও ৪র্থ ধাপ)</div>
+          <div>• অন্যান্য শিশু</div>
+        </div>
+
+        <div className="f2-rate-table-container">
+          <table className="f2-rate-table">
+            <thead>
+              <tr>
+                <th>বার</th>
+                <th>মোট দিন</th>
+                <th>মোট গর্ভবতী ও প্রসূতি মা</th>
+                <th>মোট শিশু (6M-6Y)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="font-bold text-center">সোম, বুধ, শুক্র</td>
+                <td className="text-center">{formatDigits(rateSummary?.group1?.days ?? group1Rows.length)}</td>
+                <td className="text-center">{formatHeadcount(rateSummary?.group1?.mothers ?? subtotalGroup1.totalMothers)}</td>
+                <td className="text-center">{formatHeadcount(rateSummary?.group1?.children ?? subtotalGroup1.totalChildren)}</td>
+              </tr>
+              <tr>
+                <td className="font-bold text-center">মঙ্গল, বৃহঃ, শনি</td>
+                <td className="text-center">{formatDigits(rateSummary?.group2?.days ?? group2Rows.length)}</td>
+                <td className="text-center">{formatHeadcount(rateSummary?.group2?.mothers ?? subtotalGroup2.totalMothers)}</td>
+                <td className="text-center">{formatHeadcount(rateSummary?.group2?.children ?? subtotalGroup2.totalChildren)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* 4. Main 16-Column Voucher Table */}
+      <table className="f2-table" aria-label="Form 2 Main Voucher Table">
         <thead>
           <tr>
-            <th rowSpan={2} style={{ width: '38px' }}>{t('table_date')}</th>
-            <th rowSpan={2} style={{ width: '42px' }}>{t('table_day')}</th>
-            <th rowSpan={2} style={{ width: '40px' }}>{t('table_status')}</th>
-            <th colSpan={9}>{t('table_headcount_header')}</th>
-            <th colSpan={4}>{t('form2_title')} (₹)</th>
-            <th rowSpan={2} style={{ width: '58px' }}>{t('print_claim_rs')}</th>
+            <th rowSpan={2} style={{ width: '13mm' }}>তারিখ</th>
+            <th colSpan={3}>গর্ভবতী ও প্রসূতি মা</th>
+            <th colSpan={2}>৬ মাস - ৩ বছর</th>
+            <th colSpan={2}>৩ বছর - ৬ বছর</th>
+            <th rowSpan={2} style={{ width: '8.5mm' }}>মোট শিশু</th>
+            <th rowSpan={2} style={{ width: '9.5mm' }}>মোট সংখ্যা মা+শিশু</th>
+            <th colSpan={5}>খাদ্যসামগ্রী ক্রয় বাবদ খরচের বিবরণ (₹)</th>
+            <th rowSpan={2} style={{ width: '18mm' }}>মোট টাকা</th>
           </tr>
           <tr>
-            {/* Mothers */}
-            <th style={{ width: '28px' }} title={t('hc_pregnant')}>{t('hc_pregnant').slice(0, 5)}</th>
-            <th style={{ width: '28px' }} title={t('hc_lactating')}>{t('hc_lactating').slice(0, 5)}</th>
-            <th style={{ width: '30px' }} title={t('hc_mothers_total')}>{t('hc_mothers_total')}</th>
+            {/* Mothers breakdown */}
+            <th style={{ width: '7mm' }}>গর্ভবতী</th>
+            <th style={{ width: '7mm' }}>প্রসূতি</th>
+            <th style={{ width: '7.5mm' }}>মোট মা</th>
 
-            {/* Children */}
-            <th style={{ width: '28px' }} title="৬ মাস - ৩ বছর সাধারণ">৬-৩ সা:</th>
-            <th style={{ width: '28px' }} title="৬ মাস - ৩ বছর অপুষ্ট">৬-৩ অপ:</th>
-            <th style={{ width: '28px' }} title="৩ বছর - ৬ বছর সাধারণ">৩-৬ সা:</th>
-            <th style={{ width: '28px' }} title="৩ বছর - ৬ বছর অপুষ্ট">৩-৬ অপ:</th>
-            <th style={{ width: '30px' }} title={t('hc_children_total')}>{t('hc_children_total')}</th>
-            <th style={{ width: '34px' }} title={t('hc_grand_total')}>{t('table_monthly_total')}</th>
+            {/* Children breakdown */}
+            <th style={{ width: '7mm' }}>বালক</th>
+            <th style={{ width: '7mm' }}>বালিকা</th>
+            <th style={{ width: '7mm' }}>বালক</th>
+            <th style={{ width: '7mm' }}>বালিকা</th>
 
-            {/* Commodities */}
-            <th style={{ width: '45px' }}>{t('form2_vegetables')}</th>
-            <th style={{ width: '45px' }}>{t('form2_potato')}</th>
-            <th style={{ width: '45px' }}>{t('form2_egg')}</th>
-            <th style={{ width: '45px' }}>{t('form2_chatu')}</th>
+            {/* Commodities (Physical order) */}
+            <th style={{ width: '13.5mm' }}>ছাতু</th>
+            <th style={{ width: '12.5mm' }}>সব্জী</th>
+            <th style={{ width: '14mm' }}>ডিম</th>
+            <th style={{ width: '13mm' }}>আলু</th>
+            <th style={{ width: '10mm' }}>অন্যান্য</th>
           </tr>
         </thead>
 
         <tbody>
           {/* SECTION 1: Monday, Wednesday, Friday (Group 1) */}
-          <tr className="section-header-row">
-            <td colSpan={17} className="bold section-banner">
-              ১. {t('print_sec_group1')} — (আলু + ডিম + ছাতু)
-            </td>
-          </tr>
           {renderSectionRows(group1Rows)}
-          {renderSubtotalRow(t('print_sec_subtotal_g1'), subtotalGroup1)}
+          {renderSubtotalRow(rateSummary?.group1?.days ?? group1Rows.length, subtotalGroup1, true)}
 
-          {/* SECTION 2: Tuesday, Thursday, Saturday (Group 2) */}
-          <tr className="section-header-row">
-            <td colSpan={17} className="bold section-banner">
-              ২. {t('print_sec_group2')} — (সবজি + আলু + ডিম)
-            </td>
-          </tr>
+          {/* SECTION 2: Tuesday, Thursday, Saturday and Working Sundays (Group 2) */}
           {renderSectionRows(group2Rows)}
-          {renderSubtotalRow(t('print_sec_subtotal_g2'), subtotalGroup2)}
-
-          {/* SECTION 3: Sunday */}
-          <tr className="section-header-row">
-            <td colSpan={17} className="bold section-banner">
-              ৩. {t('print_sec_sunday')}
-            </td>
-          </tr>
-          {renderSectionRows(sundayRows)}
-          {renderSubtotalRow(t('print_sec_subtotal_sun'), subtotalSunday)}
+          {renderSubtotalRow(rateSummary?.group2?.days ?? group2Rows.length, subtotalGroup2, false)}
         </tbody>
 
         <tfoot>
-          {/* SECTION 4: Monthly Grand Total Claim */}
-          <tr className="row-grand-total">
-            <th colSpan={3} className="text-center bold">{t('print_grand_total')}</th>
+          <tr className="f2-grand-total-row">
+            <th className="text-center font-bold">মোট</th>
             <th className="text-right">{formatHeadcount(displayGrandTotal.pregnant)}</th>
             <th className="text-right">{formatHeadcount(displayGrandTotal.lactating)}</th>
-            <th className="text-right bold">{formatHeadcount(displayGrandTotal.totalMothers)}</th>
+            <th className="text-right font-bold">{formatHeadcount(displayGrandTotal.totalMothers)}</th>
+
             <th className="text-right">{formatHeadcount(displayGrandTotal.boys6m3y)}</th>
             <th className="text-right">{formatHeadcount(displayGrandTotal.girls6m3y)}</th>
             <th className="text-right">{formatHeadcount(displayGrandTotal.boys3y6y)}</th>
             <th className="text-right">{formatHeadcount(displayGrandTotal.girls3y6y)}</th>
-            <th className="text-right bold">{formatHeadcount(displayGrandTotal.totalChildren)}</th>
-            <th className="text-right bold">{formatHeadcount(displayGrandTotal.totalBeneficiaries)}</th>
 
-            <th className="text-right bold">{formatCurrency(displayGrandTotal.vegTotal)}</th>
-            <th className="text-right bold">{formatCurrency(displayGrandTotal.potatoTotal)}</th>
-            <th className="text-right bold">{formatCurrency(displayGrandTotal.eggTotal)}</th>
-            <th className="text-right bold">{formatCurrency(displayGrandTotal.chatuTotal)}</th>
-            <th className="text-right bold" style={{ fontSize: '9pt', color: '#0f172a' }}>
+            <th className="text-right font-bold">{formatHeadcount(displayGrandTotal.totalChildren)}</th>
+            <th className="text-right font-bold bg-muted">{formatHeadcount(displayGrandTotal.totalBeneficiaries)}</th>
+
+            <th className="text-right font-bold">{formatCurrency(displayGrandTotal.chatuTotal)}</th>
+            <th className="text-right font-bold">{formatCurrency(displayGrandTotal.vegTotal)}</th>
+            <th className="text-right font-bold">{formatCurrency(displayGrandTotal.eggTotal)}</th>
+            <th className="text-right font-bold">{formatCurrency(displayGrandTotal.potatoTotal)}</th>
+            <th className="text-center text-muted font-bold">—</th>
+            <th className="text-right font-bold bg-highlight" style={{ fontSize: '7.5pt' }}>
               {formatCurrency(displayGrandTotal.dailyTotalClaim)}
             </th>
           </tr>
         </tfoot>
       </table>
 
-      {/* 3. Footer: Signatures */}
-      <footer className="print-footer">
-        <div className="signature-area">
-          <div className="sig-block">
-            <div className="sig-line"></div>
-            <div className="sig-title">{t('print_worker_signature')}</div>
+      {/* 5. Footer: Tripartite Verification and Passing Order */}
+      <footer className="f2-footer">
+        <div className="f2-footer-col f2-col-supervisor">
+          <div className="font-bold">Certified that:-</div>
+          <ol style={{ paddingLeft: '11px', margin: '1px 0' }}>
+            <li>The Claim was not drawn before.</li>
+            <li>The amount claimed in this bill is consistant with the expense admissibility as per G.O. and all items purchased are entered in the purchase Register. All Records have been checked and found correct.</li>
+            <li>The bill may be passed for payment of Rs.- ___________</li>
+          </ol>
+          <div style={{ marginTop: '2px' }}>(Rupees ____________________________________________)</div>
+          <div className="f2-sig-space" style={{ marginTop: '10px' }}>
+            <div className="f2-sig-line"></div>
+            <div className="font-bold text-center">SUPERVISOR</div>
           </div>
-          <div className="sig-block">
-            <div className="sig-line"></div>
-            <div className="sig-title">{t('print_date')}</div>
+        </div>
+
+        <div className="f2-footer-col f2-col-cdpo">
+          <div className="font-bold">Passed for payment of Rs.- ____________________</div>
+          <div style={{ margin: '2px 0' }}>
+            (Rupees- __________________________________________________________________________-only)
+          </div>
+          <div className="f2-sig-space" style={{ marginTop: '14px', textAlign: 'center' }}>
+            <div className="font-bold">Child Development Project Officer,</div>
+            <div>{projectName ? `${projectName}, ` : '________________, '}</div>
+            <div>{district || '________________'}</div>
+          </div>
+        </div>
+
+        <div className="f2-footer-col f2-col-aww">
+          <div className="font-bold">মোট টাকা- {formatCurrency(displayGrandTotal.dailyTotalClaim)}</div>
+          <div style={{ margin: '2px 0' }}>(Rupees _____________________________________)</div>
+          <div style={{ marginTop: '4px' }}>________________________ বুঝিয়া পাইলাম</div>
+          <div className="f2-sig-space" style={{ marginTop: '14px', textAlign: 'center' }}>
+            <div className="f2-sig-line"></div>
+            <div className="font-bold">অঙ্গনওয়াড়ী কর্মীর সহি</div>
           </div>
         </div>
       </footer>
