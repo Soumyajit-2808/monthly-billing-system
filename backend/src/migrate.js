@@ -240,9 +240,53 @@ async function runMigrations(dbPool = pool, options = { closeOnComplete: true })
 		}
 
 		// 4. Find all migration files in sorted order
-		const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
+		const PROTECTED_DATABASES = [
+			"monthly_billing",
+			"postgres",
+			"auth_db",
+			"taskflow_db",
+			"taskflow_test_db",
+			"todo_db"
+		];
 
-		for (const file of files) {
+		const dbRes = await client.query("SELECT current_database()");
+		const currentDb = dbRes.rows[0]?.current_database;
+		const isProtectedDb = PROTECTED_DATABASES.includes(currentDb);
+
+		if (isProtectedDb && options.includeCandidates) {
+			throw new Error(
+				`CRITICAL SECURITY ABORT: Candidate migrations cannot be executed against protected database '${currentDb}'!`,
+			);
+		}
+
+		const allSqlFiles = fs.readdirSync(migrationsDir).filter((f) => f.endsWith(".sql"));
+
+		// Production migrations strictly follow: NNN_description.sql format
+		const sequencedFiles = allSqlFiles
+			.filter((f) => /^\d{3}_[a-zA-Z0-9_-]+\.sql$/.test(f))
+			.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+		// Candidate migrations are non-sequenced development/milestone files
+		const candidateFiles = allSqlFiles
+			.filter((f) => !/^\d{3}_[a-zA-Z0-9_-]+\.sql$/.test(f))
+			.sort();
+
+		let filesToRun = [...sequencedFiles];
+		if (options.includeCandidates === true) {
+			filesToRun = [...sequencedFiles, ...candidateFiles];
+		}
+
+		// In test mode or when rejectProtected is specified, prevent unapplied migrations from modifying protected databases
+		if (isProtectedDb && (process.env.NODE_ENV === "test" || options.rejectProtected === true)) {
+			const pendingProtected = filesToRun.filter((f) => !recordedMap.has(f));
+			if (pendingProtected.length > 0) {
+				throw new Error(
+					`CRITICAL SECURITY ABORT: Cannot apply pending migrations (${pendingProtected.join(", ")}) to protected database '${currentDb}' in test mode!`,
+				);
+			}
+		}
+
+		for (const file of filesToRun) {
 			const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
 			const currentChecksum = computeFileChecksum(sql);
 
