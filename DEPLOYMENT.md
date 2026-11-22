@@ -131,6 +131,44 @@ To execute migrations against the direct endpoint without permanently replacing 
   $env:DATABASE_URL = $env:DIRECT_URL; npm --prefix backend run migrate
   ```
 
+### Deterministic Migration Architecture & Preflight Invariants (Milestone 8E-1)
+
+The migration runner (`backend/src/migrate.js`) enforces a strictly ordered, closed-world, zero-drift pipeline executed via a single command:
+```bash
+npm run migrate
+```
+
+#### 1. Canonical Migration Sequence (Closed-World Policy)
+All migrations execute in a single authoritative, immutable order:
+1. `001_create_user_profiles.sql`
+2. `002_update_months_table.sql`
+3. `003_add_localization_preferences.sql`
+4. `004_add_otp_cooldown.sql`
+5. `005_case_insensitive_email.sql`
+6. `006_holiday_categories_and_seed_wb_2026.sql`
+7. `007_remove_bank_details.sql`
+8. `milestone7a_lifecycle_and_inventory.sql` *(formally registered between 007 and 008)*
+9. `008_schedule_and_confirmation_architecture.sql`
+10. `009_restore_submission_validation_invariants.sql`
+11. `010_fix_daily_issue_confirmation_schema_drift.sql`
+12. `011_harden_daily_issue_confirmation_defensive_lookup.sql`
+
+- **Closed-World Discovery:** Any `.sql` file in `backend/migrations/` that is not registered in the canonical sequence immediately aborts execution with `UNAPPROVED_MIGRATION_FILE` before any database queries execute.
+- **Checksum Verification:** Every migration file is verified against its stored SHA-256 hash (`content.trim()`). Any unexpected drift or file tampering aborts execution immediately.
+- **Atomic Transaction Wrapper Normalization:** For `milestone7a_lifecycle_and_inventory.sql`, an SQL-aware lexical state scanner replaces outer `BEGIN;` and `COMMIT;` statements with comments, allowing the runner's single atomic transaction to safely encapsulate both the DDL execution and the `schema_migrations` audit record.
+
+#### 2. Milestone 7A Prerequisite Verification Gate
+Immediately before migration `008_schedule_and_confirmation_architecture.sql` executes, the runner invokes an exhaustive preflight verification gate (`verifyMilestone7aPrerequisites`):
+- **Role Isolation:** Asserts `billing_func_owner` exists as a `NOLOGIN, NOINHERIT` role, and verifies via recursive CTE that `app_user` possesses zero direct or transitive membership in `billing_func_owner`.
+- **Public Schema ACL:** Asserts via `aclexplode()` that `PUBLIC` (`grantee = 0`) has NO `CREATE` privilege on schema `public`.
+- **Target Tables & Columns:** Asserts all 4 Milestone 7A tables (`operational_incidents`, `inventory_events`, `borrowed_stock_liabilities`, `audit_logs`), 6 extended columns on `months`, and 9 extended columns on `daily_records`.
+- **Lifecycle & Calendar Constraints:** Asserts `chk_months_status`, `chk_daily_records_issues_non_negative`, `chk_daily_records_attendance_non_negative`, and `uq_daily_records_month_date`.
+- **Authoritative 15-Routine Matrix:** Asserts exactly 15 Milestone 7A routines exist in `public`, verifying identity arguments, return types, ownership by `billing_func_owner`, fixed search paths, and that exactly **8 privileged routines** have `prosecdef = true`, `PUBLIC` execution revoked (`grantee = 0`), and execution granted strictly to `app_user`.
+- **Authoritative 8-Trigger Matrix:** Asserts exactly 8 user-defined triggers exist across the 5 tables with exact `tgtype` bitmasks, timing, and enabled status (`tgenabled = 'O'`).
+- **Liability View:** Asserts `v_borrowed_liability_reconciliation` exists.
+
+**Fail-Closed Invariant:** If any preflight requirement is unmet, the runner throws `FATAL_PREFLIGHT_ABORT`. Migration `008` is **never executed and never recorded**, leaving the database safely at its pre-008 state without partial drift.
+
 ---
 
 ## 5. Reconciled Backup & Disaster Recovery Policy
