@@ -367,3 +367,153 @@ Once deployed, perform the following smoke tests:
 6. [ ] **Centre Profile & OCR:** Upload a sample document scan in Centre Profile; verify Bengali/English numeral extraction and save the profile.
 7. [ ] **Month History & Persistence:** Save a month, reload the application, and verify history list displays the saved month.
 8. [ ] **Graceful Shutdown:** Trigger a deployment restart; verify in-flight requests drain without dropping active database transactions.
+
+---
+
+## 9. Administrative CLI Operations (Bootstrap & Disaster Recovery)
+
+Under Architecture C (Milestone 8E-3), initial administrator provisioning and disaster recovery are performed via dedicated CLI utilities using shared database credentials.
+
+### 9.1 Database Configuration & Target Confirmation Architecture (Hardened 8E-3D-7)
+
+To prevent accidental execution or deceptive target diversion against the authoritative production database (`monthly_billing`), the CLI configuration architecture enforces strict operational boundaries:
+
+1. **Mandatory Explicit PostgreSQL URL:**
+   - Both CLI scripts require an explicitly supplied `DATABASE_URL` environment variable using protocol `postgresql:` or `postgres:`.
+   - Ambient `backend/.env` fallback is **completely disabled** in administrative CLI utilities to eliminate silent database selection.
+   - Omitting `DATABASE_URL` causes an immediate termination with an exit code of `1` before connecting to PostgreSQL.
+2. **Mandatory Explicit Hostname and Port:**
+   - The URL authority must explicitly specify both a hostname (e.g. `db.internal` or `localhost`) and a valid port between 1 and 65535 (e.g. `:5432`).
+   - Omitting the hostname or port causes an immediate termination with exit code `1`, completely eliminating silent fallback to ambient `PGHOST` or `PGPORT`.
+3. **Prohibited Query Parameter Overrides:**
+   - Connection coordinates and credentials must be declared exclusively in the URL authority and path.
+   - Query parameters that could ambiguously alter or override connection coordinates or credentials (`host`, `port`, `database`, `dbname`, `db`, `user`, `password`) are **strictly prohibited** and trigger immediate termination.
+   - Only a strict allowlist of harmless connection parameters (`sslmode`, `sslcert`, `sslkey`, `sslrootcert`, `application_name`, `fallback_application_name`, `connect_timeout`, `options`) is permitted.
+   - Duplicate query parameters (e.g. conflicting `?sslmode=...`), encoded slashes in database paths (`%2F`), and malformed percent-encoding (`%ZZ`) fail closed with exit code `1`.
+4. **PostgreSQL Driver Cross-Verification & Direct Field Binding:**
+   - Before any database connection pool is created, the script cross-validates its resolved coordinates against the installed PostgreSQL driver parser (`pg-connection-string`).
+   - If the driver's effective destination differs from the disclosed target in any coordinate, execution aborts immediately.
+   - The final `pg.Pool` is constructed using an explicit, immutable configuration object (`{ host, port, database, user, password, ssl, ... }`) rather than passing an ambiguous raw connection string, ensuring ambient environment variables cannot alter connection coordinates.
+5. **Target Destination Disclosure:**
+   - Prior to opening a database transaction, the script prints the resolved destination and canonical confirmation token:
+     ```text
+     Target Database  : <database> on <host>:<port>
+     Expected Confirm : <database>@<canonicalHost>:<port>
+     ```
+   - Connection passwords, tokens, and secret parameters are never displayed.
+6. **Mandatory Typed Complete-Destination Confirmation (Hardened 8E-3D-7):**
+   - Whenever targeting the protected production database (`monthly_billing`), explicit typed confirmation matching the complete canonical destination format is strictly enforced:
+     ```text
+     <databaseName>@<canonicalHost>:<port>
+     ```
+   - **Database-Name-Only Confirmation Prohibited:** Providing only `monthly_billing` is strictly rejected with exit code `1` (`TARGET_CONFIRMATION_MISMATCH`).
+   - **Supported Canonical Destination Examples:**
+     - *Standard DNS Hostname:* `monthly_billing@db.internal:5432` or `monthly_billing@db.example.net:5432`
+     - *IPv4 Address:* `monthly_billing@127.0.0.1:5432` or `monthly_billing@192.168.1.100:5433`
+     - *Canonical IPv6 Address (brackets mandatory):* `monthly_billing@[2001:db8::1]:5432` or `monthly_billing@[::1]:5432`
+   - **Interactive Mode:** Displays the expected confirmation format and prompts:
+     `Type the exact destination '<databaseName>@<canonicalHost>:<port>' to confirm execution: `.
+     Interactive execution fails closed immediately if EOF is reached or input is empty.
+   - **Non-Interactive Mode:** Requires the complete destination string passed via `--confirm-target <destination>`.
+   - **Strict Case Sensitivity & Exact Matching:** Partial matches, whitespace variations, and case mismatches (e.g. `Monthly_Billing@...`) are rejected.
+   - **Environment Variable Isolation:** Environment variables (e.g. `CONFIRM_TARGET`) are never read or accepted to satisfy confirmation.
+   - **Dual Confirmation Independence in Recovery:** In disaster recovery, target confirmation (`--confirm-target`) and emergency authorization (`--confirm EMERGENCY_RECOVER_ADMIN`) are completely independent; neither can satisfy the other.
+7. **Operational Safeguard Notice:**
+   - Typed confirmation is an operational error-prevention safeguard, not a cryptographic or database-level human authentication mechanism.
+
+---
+
+### 9.2 Initial Administrator Bootstrap (`bootstrap-admin.js`)
+
+#### Operational Scope & Eligibility
+- **When Appropriate:** Initial system deployment when Centre 236 has zero active administrators.
+- **Strict Precondition:** The command acquires `role_mutation_lock` and verifies `COUNT(*) == 0` for active administrators. If any active administrator already exists, execution is automatically refused with an exit code of `3`.
+- **Force / Bypass Policy:** No force, override, or bypass option is provided.
+
+#### Invocation Syntax
+```bash
+# 1. Non-interactive production execution (requires explicit DATABASE_URL and complete --confirm-target destination)
+DATABASE_URL="postgresql://billing_admin:REDACTED_PASSWORD@db.internal:5432/monthly_billing" \
+  node backend/scripts/bootstrap-admin.js <userId> \
+  --confirm-target monthly_billing@db.internal:5432 \
+  --reason "Initial Centre 236 administrator provisioning"
+
+# 2. Interactive execution (prompts for typed complete destination confirmation if targeting monthly_billing)
+DATABASE_URL="postgresql://billing_admin:REDACTED_PASSWORD@db.internal:5432/monthly_billing" \
+  node backend/scripts/bootstrap-admin.js <userId>
+```
+
+#### Argument Specification
+- `<userId>` or `-u, --user-id <id>`: Positive integer ID of an existing, active user (mandatory).
+- `-r, --reason <text>`: Administrative justification (optional; defaults to `"Initial administrator bootstrap via CLI"`).
+- `--confirm-target <dest>`: Typed confirmation of complete target destination (e.g. `monthly_billing@db.internal:5432`; mandatory in non-interactive environments targeting `monthly_billing`).
+
+#### Lock Ordering & Audit Guarantees
+1. Resolves and displays destination (`Target Database : <db> on <host>:<port>` and `Expected Confirm : <db>@<host>:<port>`).
+2. Enforces typed complete target destination confirmation.
+3. Opens transaction: `BEGIN`.
+4. `SELECT pg_advisory_xact_lock(hashtext('role_mutation_lock'), 0)` (Statement 1).
+5. Verifies active administrator count is exactly 0.
+6. Locks target user row `FOR UPDATE` and asserts `is_active = true`.
+7. Promotes user role to `'ADMIN'`.
+8. Inserts an immutable audit record into `public.admin_audit_log` with:
+   - `actor_user_id = NULL`
+   - `actor_attribution_type = 'CLI_BOOTSTRAP'`
+   - `operation = 'CLI_ADMIN_BOOTSTRAP'`
+   - Complete `old_data` and `new_data` role snapshots.
+9. `COMMIT` releases locks atomically. Full rollback on any error.
+
+---
+
+### 9.3 Emergency Disaster Recovery (`recover-admin.js`)
+
+#### Operational Scope & Eligibility
+- **When Appropriate:** Disaster recovery when all primary administrators are permanently locked out, deactivated, lost, or inaccessible.
+- **Operational Requirement:** Must not be used for routine role management. Requires formal change authorization.
+
+#### Invocation Syntax
+```bash
+# Explicit execution with mandatory ticket reference, justification, and complete destination confirmation
+DATABASE_URL="postgresql://billing_admin:REDACTED_PASSWORD@db.internal:5432/monthly_billing" \
+  node backend/scripts/recover-admin.js <userId> \
+  --ticket "INCIDENT-2026-XXXX" \
+  --reason "Detailed justification of administrator lockout and emergency recovery authorization" \
+  --confirm "EMERGENCY_RECOVER_ADMIN" \
+  --confirm-target monthly_billing@db.internal:5432
+```
+
+#### Argument Specification
+- `<userId>` or `-u, --user-id <id>`: Target user ID (must exist and be active).
+- `-t, --ticket <id>`: Mandatory non-empty incident reference or ticket identifier.
+- `-r, --reason <text>`: Mandatory non-empty explanation of the disaster scenario and authorization.
+- `-c, --confirm <token>`: Explicit confirmation token strictly matching `EMERGENCY_RECOVER_ADMIN`. In interactive terminals, prompts interactively if omitted.
+- `--confirm-target <dest>`: Typed confirmation of complete target destination (e.g. `monthly_billing@db.internal:5432`; mandatory in non-interactive environments targeting `monthly_billing`).
+
+#### Lock Ordering & Audit Guarantees
+1. Resolves and displays destination (`Target Database : <db> on <host>:<port>`).
+2. Displays prominent emergency recovery warning banner.
+3. Enforces target database confirmation and emergency recovery confirmation.
+4. Opens transaction: `BEGIN`.
+5. Acquires `role_mutation_lock` (`pg_advisory_xact_lock(hashtext('role_mutation_lock'), 0)`) as Statement 1.
+6. Locks target user row `FOR UPDATE` and asserts `is_active = true`.
+7. Promotes user role to `'ADMIN'`.
+8. Inserts an immutable audit record into `public.admin_audit_log` with:
+   - `actor_user_id = NULL`
+   - `actor_attribution_type = 'CLI_RECOVERY'`
+   - `operation = 'CLI_ADMIN_EMERGENCY_RECOVERY'`
+   - `metadata` recording ticket ID, host, user, and execution timestamp.
+9. `COMMIT` releases locks atomically. Full rollback on any error.
+
+---
+
+### 9.4 Security Notice & Architecture C Trust Boundaries
+
+> [!WARNING] Shared Database Credential Trust Boundary
+> Under Architecture C, CLI scripts connect using the shared application database credential (`DATABASE_URL`).
+> In PostgreSQL, anyone with direct access to these credentials or the database host possesses raw SQL capabilities that can bypass application advisory locks or row-level constraints.
+>
+> Operational controls required:
+> 1. CLI scripts MUST NOT be exposed to standard application workers, automated webhooks, or external web clients.
+> 2. CLI attribution (`CLI_BOOTSTRAP`, `CLI_RECOVERY`) indicates the operational path taken; it does NOT represent independent cryptographic human non-repudiation by the database engine.
+> 3. Production execution of either script requires a formally approved operational procedure, change-management ticket, and database backup verification prior to invocation.
+
