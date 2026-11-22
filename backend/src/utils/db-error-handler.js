@@ -19,7 +19,10 @@ function handleDatabaseError(error, res) {
 	// 1. 404 Not Found (Explicit missing-resource exceptions only)
 	if (
 		message.startsWith("MONTH_NOT_FOUND") ||
-		message.startsWith("LIABILITY_NOT_FOUND")
+		message.startsWith("LIABILITY_NOT_FOUND") ||
+		message.startsWith("DAILY_RECORD_NOT_FOUND") ||
+		message.startsWith("RECORD_NOT_FOUND") ||
+		errorCode === "P0002"
 	) {
 		return res.status(404).json({
 			status: "error",
@@ -27,9 +30,36 @@ function handleDatabaseError(error, res) {
 		});
 	}
 
-	// 2. 409 Conflict (Relational integrity violations, lifecycle state machine violations, and immutable locks)
+	// 1b. 403 Forbidden (Role, tenancy, and unauthorized actor checks)
+	if (
+		message.startsWith("UNAUTHORIZED_REQUESTER") ||
+		message.startsWith("UNAUTHORIZED_ACTOR") ||
+		message.startsWith("FORBIDDEN_ACTOR_IMPERSONATION") ||
+		message.startsWith("UNAUTHORIZED_MONTH_ACCESS") ||
+		message.startsWith("UNAUTHORIZED_ROLE") ||
+		errorCode === "42501"
+	) {
+		return res.status(403).json({
+			status: "error",
+			message: message,
+		});
+	}
+
+	// 2. 409 Conflict (Concurrency deadlocks, serialization conflicts, lifecycle violations)
+	if (
+		errorCode === "40P01" ||
+		errorCode === "40001" ||
+		message.startsWith("DEADLOCK_DETECTED")
+	) {
+		return res.status(409).json({
+			status: "error",
+			message: "Concurrent transaction conflict detected. Please retry.",
+		});
+	}
+
 	if (
 		errorCode === "23503" ||
+		errorCode === "23505" ||
 		message.startsWith("FOREIGN_KEY_VIOLATION")
 	) {
 		return res.status(409).json({
@@ -39,10 +69,14 @@ function handleDatabaseError(error, res) {
 	}
 
 	if (
+		errorCode === "25001" ||
+		errorCode === "55000" ||
 		message.startsWith("INVALID_STATUS_TRANSITION") ||
 		message.startsWith("MONTH_LOCKED_OR_SUBMITTED") ||
 		message.startsWith("MONTH_PERMANENTLY_LOCKED") ||
 		message.startsWith("MONTH_NOT_DRAFT") ||
+		message.startsWith("MONTH_NOT_IN_DRAFT") ||
+		message.startsWith("CANNOT_MODIFY_CONFIRMED_RECORD") ||
 		message.startsWith("INVALID_REPAYMENT_MONTH") ||
 		message.startsWith("INVALID_REVERSAL_MONTH") ||
 		message.startsWith("CANNOT_DELETE_NON_DRAFT") ||
@@ -72,6 +106,12 @@ function handleDatabaseError(error, res) {
 		message.startsWith("MEAL_OMISSION_MISSING_INCIDENT") ||
 		message.startsWith("STALE_ISSUE_FINGERPRINT") ||
 		message.startsWith("UNCONFIRMED_STANDARD_ISSUE") ||
+		message.startsWith("NULL_CONFIRMATION_HASH") ||
+		message.startsWith("CANNOT_CONFIRM_WITHOUT_METADATA") ||
+		message.startsWith("SCHEDULE_DAY_UNCONFIGURED") ||
+		message.startsWith("INCOMPLETE_SCHEDULE_DAYS") ||
+		message.startsWith("MISSING_SCHEDULE_DEPENDENCY") ||
+		message.startsWith("FINGERPRINT_COMPUTATION_FAILED") ||
 		message.startsWith("UNREVIEWED_CUSTOM_VARIANCE") ||
 		message.startsWith("CANNOT_SUBMIT_DELETED_MONTH") ||
 		message.startsWith("CANNOT_ADJUST_DELETED_MONTH") ||

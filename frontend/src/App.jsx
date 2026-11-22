@@ -6,6 +6,7 @@ import { AlertBanner } from './components/layout/AlertBanner';
 import { AuthModal } from './components/auth/AuthModal';
 import { ProfileView } from './components/profile/ProfileView';
 import { BillingWorkspace } from './components/billing/BillingWorkspace';
+import { InventoryLedgerView } from './components/inventory/InventoryLedgerView';
 import { HistoryView } from './components/history/HistoryView';
 
 export function App() {
@@ -75,6 +76,19 @@ export function App() {
               setActiveYear(y);
             }}
             onDirtyChange={setIsBillingDirty}
+            onNavigateToInventory={() => setCurrentView('inventory')}
+          />
+        )}
+
+        {currentView === 'inventory' && (
+          <InventoryLedgerView
+            activeMonth={activeMonth}
+            activeYear={activeYear}
+            onMonthYearChange={(m, y) => {
+              setActiveMonth(m);
+              setActiveYear(y);
+            }}
+            onOpenAuthModal={() => setShowAuthModal(true)}
           />
         )}
 

@@ -142,8 +142,135 @@ function getScheduleGroup(date, status) {
 	return null;
 }
 
-function calculateDalUsage(record) {
-	if (!isGroup2Day(record.date, record.status)) {
+/**
+ * Loads authoritative schedule configuration, calendar metadata, and formula version for a month.
+ *
+ * @param {number|string} monthId - The ID of the month.
+ * @param {import('pg').Pool|import('pg').PoolClient} [dbClient=pool] - PostgreSQL pool or client.
+ * @returns {Promise<object>} Schedule metadata and weekday mapping.
+ */
+async function loadMonthSchedule(monthId, dbClient = pool) {
+	const numericMonthId = Number(monthId);
+	if (!Number.isInteger(numericMonthId) || numericMonthId <= 0) {
+		throw new Error(`INVALID_MONTH_ID: Expected positive integer, got ${monthId}`);
+	}
+
+	const result = await dbClient.query(
+		`SELECT 
+			m.id AS month_id,
+			m.schedule_id,
+			m.calendar_source,
+			m.calendar_revision,
+			m.formula_version,
+			s.code AS schedule_code,
+			s.name AS schedule_name,
+			s.is_active AS schedule_is_active,
+			sd.weekday,
+			sd.menu_group
+		 FROM months m
+		 LEFT JOIN schedules s ON m.schedule_id = s.id
+		 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
+		 WHERE m.id = $1`,
+		[numericMonthId],
+	);
+
+	if (result.rows.length === 0) {
+		throw new Error(`MONTH_NOT_FOUND: Month ${numericMonthId} does not exist`);
+	}
+
+	const first = result.rows[0];
+	if (!first.schedule_id || !first.schedule_code) {
+		throw new Error(`MISSING_SCHEDULE_DEPENDENCY: Month ${numericMonthId} has no valid schedule_id assigned`);
+	}
+
+	const weekdayMap = new Map();
+	for (const row of result.rows) {
+		if (row.weekday !== null && row.weekday !== undefined) {
+			weekdayMap.set(Number(row.weekday), row.menu_group);
+		}
+	}
+
+	if (weekdayMap.size < 7) {
+		throw new Error(
+			`INCOMPLETE_SCHEDULE_DAYS: Schedule ${first.schedule_id} does not configure all 7 days (found ${weekdayMap.size})`,
+		);
+	}
+
+	return {
+		monthId: first.month_id,
+		scheduleId: first.schedule_id,
+		scheduleCode: first.schedule_code,
+		scheduleName: first.schedule_name,
+		calendarSource: first.calendar_source,
+		calendarRevision: first.calendar_revision,
+		formulaVersion: first.formula_version,
+		weekdayMap,
+	};
+}
+
+/**
+ * Resolves the authoritative menu group for a daily record using the database schedule mapping.
+ * Enforces Centre 236 weekday and Sunday rules:
+ * - Non-working status -> null
+ * - Sunday (weekday 0) manually marked as WORKING -> GROUP_2
+ * - Sunday (weekday 0) as HOLIDAY -> null
+ * - Weekdays 1-6 -> mapped group from schedule_days (GROUP_1 or GROUP_2)
+ *
+ * @param {object} record - Daily record object with date and status.
+ * @param {object|Map} [scheduleConfig] - Schedule configuration from loadMonthSchedule or weekday Map.
+ * @returns {string|null} 'GROUP_1', 'GROUP_2', or null.
+ */
+function resolveScheduleGroup(record, scheduleConfig = null) {
+	if (!record || record.status !== "WORKING") {
+		return null;
+	}
+
+	const weekday = getWeekday(record.date);
+
+	// Centre 236 Sunday Rule: A Sunday manually marked as WORKING follows Group 2
+	if (weekday === 0) {
+		return "GROUP_2";
+	}
+
+	if (scheduleConfig) {
+		const weekdayMap = scheduleConfig.weekdayMap || scheduleConfig;
+		let menuGroup = null;
+
+		if (weekdayMap instanceof Map) {
+			menuGroup = weekdayMap.get(weekday);
+		} else if (typeof weekdayMap === "object" && weekdayMap[weekday] !== undefined) {
+			menuGroup = weekdayMap[weekday];
+		}
+
+		if (!menuGroup) {
+			throw new Error(`SCHEDULE_DAY_UNCONFIGURED: Weekday ${weekday} is not configured in schedule`);
+		}
+
+		if (menuGroup === "SUNDAY") {
+			return "GROUP_2"; // Working Sunday
+		}
+
+		if (!["GROUP_1", "GROUP_2"].includes(menuGroup)) {
+			throw new Error(`INVALID_MENU_GROUP: Unexpected menu group ${menuGroup} for weekday ${weekday}`);
+		}
+
+		return menuGroup;
+	}
+
+	// Safe fallback to Centre 236 standard schedule for unconfigured offline callers
+	return getScheduleGroup(record.date, record.status);
+}
+
+function calculateDalUsage(record, scheduleConfig = null) {
+	if (record.status !== "WORKING") {
+		return 0;
+	}
+
+	const group = scheduleConfig
+		? resolveScheduleGroup(record, scheduleConfig)
+		: (isGroup2Day(record.date, record.status) ? "GROUP_2" : "GROUP_1");
+
+	if (group !== "GROUP_2") {
 		return 0;
 	}
 
@@ -166,10 +293,10 @@ function calculateSaltUsage(record) {
 	return calculateTotalPeople(record) * 0.002;
 }
 
-function calculateForm1Usage(record) {
+function calculateForm1Usage(record, scheduleConfig = null) {
 	return {
 		rice: calculateRiceUsage(record),
-		dal: calculateDalUsage(record),
+		dal: calculateDalUsage(record, scheduleConfig),
 		oil: calculateOilUsage(record),
 		salt: calculateSaltUsage(record),
 	};
@@ -181,9 +308,9 @@ function calculateMonthlyRiceUsage(records) {
 	}, 0);
 }
 
-function calculateMonthlyDalUsage(records) {
+function calculateMonthlyDalUsage(records, scheduleConfig = null) {
 	return records.reduce((total, record) => {
-		return total + calculateDalUsage(record);
+		return total + calculateDalUsage(record, scheduleConfig);
 	}, 0);
 }
 
@@ -209,12 +336,12 @@ function calculateMonthlyRiceRemaining(openingRice, records) {
 	return Number(openingRice) + totalReceived - totalUsed;
 }
 
-function calculateMonthlyDalRemaining(openingDal, records) {
+function calculateMonthlyDalRemaining(openingDal, records, scheduleConfig = null) {
 	const totalReceived = records.reduce((total, record) => {
 		return total + Number(record.dal_received || 0);
 	}, 0);
 
-	const totalUsed = calculateMonthlyDalUsage(records);
+	const totalUsed = calculateMonthlyDalUsage(records, scheduleConfig);
 
 	return Number(openingDal) + totalReceived - totalUsed;
 }
@@ -239,7 +366,7 @@ function calculateMonthlySaltRemaining(openingSalt, records) {
 	return Number(openingSalt) + totalReceived - totalUsed;
 }
 
-function calculateForm1MonthlySummary(openingStock, records) {
+function calculateForm1MonthlySummary(openingStock, records, scheduleConfig = null) {
 	return {
 		rice: {
 			used: calculateMonthlyRiceUsage(records),
@@ -249,8 +376,8 @@ function calculateForm1MonthlySummary(openingStock, records) {
 			),
 		},
 		dal: {
-			used: calculateMonthlyDalUsage(records),
-			remaining: calculateMonthlyDalRemaining(openingStock.dal, records),
+			used: calculateMonthlyDalUsage(records, scheduleConfig),
+			remaining: calculateMonthlyDalRemaining(openingStock.dal, records, scheduleConfig),
 		},
 		oil: {
 			used: calculateMonthlyOilUsage(records),
@@ -271,8 +398,11 @@ async function calculateForm2Commodity(
 	category,
 	rateStatus = "CURRENT",
 	ratesMap = null,
+	scheduleConfig = null,
 ) {
-	const scheduleGroup = getScheduleGroup(record.date, record.status);
+	const scheduleGroup = scheduleConfig
+		? resolveScheduleGroup(record, scheduleConfig)
+		: getScheduleGroup(record.date, record.status);
 
 	if (!scheduleGroup) {
 		return 0;
@@ -293,8 +423,11 @@ async function calculateForm2DailySummary(
 	record,
 	rateStatus = "CURRENT",
 	ratesMap = null,
+	scheduleConfig = null,
 ) {
-	const scheduleGroup = getScheduleGroup(record.date, record.status);
+	const scheduleGroup = scheduleConfig
+		? resolveScheduleGroup(record, scheduleConfig)
+		: getScheduleGroup(record.date, record.status);
 
 	if (!scheduleGroup) {
 		return {
@@ -318,6 +451,7 @@ async function calculateForm2DailySummary(
 			"VEGETABLE",
 			rateStatus,
 			ratesMap,
+			scheduleConfig,
 		);
 	}
 
@@ -327,6 +461,7 @@ async function calculateForm2DailySummary(
 			"POTATO",
 			rateStatus,
 			ratesMap,
+			scheduleConfig,
 		);
 
 		egg = await calculateForm2Commodity(
@@ -334,6 +469,7 @@ async function calculateForm2DailySummary(
 			"EGG",
 			rateStatus,
 			ratesMap,
+			scheduleConfig,
 		);
 	}
 
@@ -343,6 +479,7 @@ async function calculateForm2DailySummary(
 			"CHATU",
 			rateStatus,
 			ratesMap,
+			scheduleConfig,
 		);
 	}
 
@@ -360,6 +497,7 @@ async function calculateMonthlyForm2Summary(
 	records,
 	rateStatus = "CURRENT",
 	ratesMap = null,
+	scheduleConfig = null,
 ) {
 	const activeRatesMap = ratesMap || (await getAllForm2Rates());
 
@@ -376,6 +514,7 @@ async function calculateMonthlyForm2Summary(
 			record,
 			rateStatus,
 			activeRatesMap,
+			scheduleConfig,
 		);
 
 		summary.vegetables += daily.vegetables;
@@ -398,14 +537,14 @@ function roundToThree(value) {
 	return Math.round((Number(value) + Number.EPSILON) * 1000) / 1000;
 }
 
-function calculateForm1DailyLedger(openingStock, records) {
+function calculateForm1DailyLedger(openingStock, records, scheduleConfig = null) {
 	let currRice = Number(openingStock.rice || 0);
 	let currDal = Number(openingStock.dal || 0);
 	let currOil = Number(openingStock.oil || 0);
 	let currSalt = Number(openingStock.salt || 0);
 
 	return records.map((record) => {
-		const usage = calculateForm1Usage(record);
+		const usage = calculateForm1Usage(record, scheduleConfig);
 		const riceRec = Number(record.rice_received || 0);
 		const dalRec = Number(record.dal_received || 0);
 		const oilRec = Number(record.oil_received || 0);
@@ -444,6 +583,7 @@ async function calculateForm2DailyLedger(
 	records,
 	rateStatus = "CURRENT",
 	ratesMap = null,
+	scheduleConfig = null,
 ) {
 	const activeRatesMap = ratesMap || (await getAllForm2Rates());
 	const dailyList = [];
@@ -453,6 +593,7 @@ async function calculateForm2DailyLedger(
 			record,
 			rateStatus,
 			activeRatesMap,
+			scheduleConfig,
 		);
 		dailyList.push({
 			date: record.date,
@@ -488,6 +629,8 @@ module.exports = {
 	calculateForm1MonthlySummary,
 	calculateForm1DailyLedger,
 	getScheduleGroup,
+	loadMonthSchedule,
+	resolveScheduleGroup,
 	getAllForm2Rates,
 	getForm2RateFromMap,
 	getForm2Rate,

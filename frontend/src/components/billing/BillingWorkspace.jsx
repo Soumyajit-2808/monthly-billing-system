@@ -24,6 +24,7 @@ export const BillingWorkspace = ({
   activeYear,
   onMonthYearChange,
   onDirtyChange,
+  onNavigateToInventory,
 }) => {
   const { isAuthenticated, isGuest, profile } = useAuth();
   const { t, getMonthName, formatDigits } = useLocale();
@@ -677,6 +678,7 @@ export const BillingWorkspace = ({
         currentMonthId={currentMonthId}
         onDeleteMonth={() => setShowDeleteModal(true)}
         onOpenPrintModal={() => setShowPrintModal(true)}
+        onOpenInventory={onNavigateToInventory}
         onSubmitMonth={() => handleOpenLifecycleModal('submit')}
         onRetractMonth={() => handleOpenLifecycleModal('retract')}
         onFinalizeMonth={() => handleOpenLifecycleModal('finalize')}

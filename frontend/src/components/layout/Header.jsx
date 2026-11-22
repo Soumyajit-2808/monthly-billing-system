@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
-import { FileSpreadsheet, History, Building2, LogIn, LogOut, User, Globe, Hash } from 'lucide-react';
+import { FileSpreadsheet, Boxes, History, Building2, LogIn, LogOut, User, Globe, Hash } from 'lucide-react';
 
 export const Header = ({ currentView, onViewChange, onOpenAuthModal }) => {
   const { isAuthenticated, isGuest, user, profile, logout } = useAuth();
@@ -30,6 +30,15 @@ export const Header = ({ currentView, onViewChange, onOpenAuthModal }) => {
           >
             <FileSpreadsheet size={16} />
             <span>{t('nav_workspace')}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-tab-btn ${currentView === 'inventory' ? 'active' : ''}`}
+            onClick={() => onViewChange('inventory')}
+          >
+            <Boxes size={16} />
+            <span>{t('nav_inventory')}</span>
           </button>
 
           <button

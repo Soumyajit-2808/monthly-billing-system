@@ -8,6 +8,7 @@ const {
 	calculateForm1DailyLedger,
 	calculateMonthlyForm2Summary,
 	calculateForm2DailyLedger,
+	loadMonthSchedule,
 } = require("../services/billing.service");
 
 const router = express.Router({ mergeParams: true });
@@ -306,6 +307,8 @@ router.get("/", authenticateToken, async (req, res) => {
 
 		const records = recordsResult.rows;
 
+		const scheduleConfig = await loadMonthSchedule(monthId, pool);
+
 		const form1 = calculateForm1MonthlySummary(
 			{
 				rice: month.opening_rice,
@@ -314,6 +317,7 @@ router.get("/", authenticateToken, async (req, res) => {
 				salt: month.opening_salt,
 			},
 			records,
+			scheduleConfig,
 		);
 		const form1Daily = calculateForm1DailyLedger(
 			{
@@ -323,10 +327,21 @@ router.get("/", authenticateToken, async (req, res) => {
 				salt: month.opening_salt,
 			},
 			records,
+			scheduleConfig,
 		);
 
-		const form2 = await calculateMonthlyForm2Summary(records, rateStatus);
-		const form2Daily = await calculateForm2DailyLedger(records, rateStatus);
+		const form2 = await calculateMonthlyForm2Summary(
+			records,
+			rateStatus,
+			null,
+			scheduleConfig,
+		);
+		const form2Daily = await calculateForm2DailyLedger(
+			records,
+			rateStatus,
+			null,
+			scheduleConfig,
+		);
 		const stockWarnings = extractStockWarnings(form1);
 
 		return res.json({
@@ -335,6 +350,11 @@ router.get("/", authenticateToken, async (req, res) => {
 				id: month.id,
 				month: month.month,
 				year: month.year,
+				scheduleId: scheduleConfig.scheduleId,
+				scheduleCode: scheduleConfig.scheduleCode,
+				calendarSource: scheduleConfig.calendarSource,
+				calendarRevision: scheduleConfig.calendarRevision,
+				formulaVersion: scheduleConfig.formulaVersion,
 			},
 			rateStatus,
 			dailyRecordCount: records.length,

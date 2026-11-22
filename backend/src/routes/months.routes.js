@@ -3,6 +3,10 @@ const pool = require("../../db");
 const { authenticateToken } = require("../middleware/auth.middleware");
 const { handleDatabaseError } = require("../utils/db-error-handler");
 const {
+	acquireMonthLock,
+	acquireMultiMonthLock,
+} = require("../utils/month-lock");
+const {
 	validatePositiveInteger,
 	validateActorId,
 	validateDateString,
@@ -68,7 +72,11 @@ router.get("/:monthId", authenticateToken, async (req, res) => {
 				opening_salt,
 				created_at,
 				user_id,
-				COALESCE((to_jsonb(months.*)->>'status'), 'DRAFT') AS status
+				COALESCE((to_jsonb(months.*)->>'status'), 'DRAFT') AS status,
+				COALESCE((to_jsonb(months.*)->>'schedule_id')::int, 1) AS schedule_id,
+				COALESCE((to_jsonb(months.*)->>'calendar_source'), 'WB_GOVT_NOTIFICATION') AS calendar_source,
+				COALESCE((to_jsonb(months.*)->>'calendar_revision')::int, 1) AS calendar_revision,
+				COALESCE((to_jsonb(months.*)->>'formula_version')::int, 1) AS formula_version
 			FROM months
 			WHERE id = $1 AND user_id = $2`,
 			[monthId, req.user.userId],
@@ -98,7 +106,11 @@ router.get("/:monthId", authenticateToken, async (req, res) => {
 				rice_received,
 				dal_received,
 				oil_received,
-				salt_received
+				salt_received,
+				is_standard_issue_confirmed,
+				issue_confirmation_hash,
+				confirmed_at,
+				confirmed_by
 			FROM daily_records
 			WHERE month_id = $1
 			ORDER BY date ASC`,
@@ -179,6 +191,11 @@ router.post("/", authenticateToken, async (req, res) => {
 	}
 
 	try {
+		const scheduleId = Number(req.body.schedule_id || 1);
+		const calendarSource = String(req.body.calendar_source || "WB_GOVT_NOTIFICATION").trim();
+		const calendarRevision = Number(req.body.calendar_revision || 1);
+		const formulaVersion = Number(req.body.formula_version || 1);
+
 		const result = await pool.query(
 			`INSERT INTO months (
 				month,
@@ -187,9 +204,13 @@ router.post("/", authenticateToken, async (req, res) => {
 				opening_dal,
 				opening_oil,
 				opening_salt,
-				user_id
+				user_id,
+				schedule_id,
+				calendar_source,
+				calendar_revision,
+				formula_version
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 			RETURNING
 				id,
 				month,
@@ -198,7 +219,11 @@ router.post("/", authenticateToken, async (req, res) => {
 				opening_dal,
 				opening_oil,
 				opening_salt,
-				user_id`,
+				user_id,
+				schedule_id,
+				calendar_source,
+				calendar_revision,
+				formula_version`,
 			[
 				m,
 				y,
@@ -207,6 +232,10 @@ router.post("/", authenticateToken, async (req, res) => {
 				opening_oil,
 				opening_salt,
 				req.user.userId,
+				scheduleId,
+				calendarSource,
+				calendarRevision,
+				formulaVersion,
 			],
 		);
 
@@ -223,17 +252,23 @@ router.post("/", authenticateToken, async (req, res) => {
 			});
 		}
 
-		console.error("Month creation failed:", error.message);
-		return res.status(500).json({
-			status: "error",
-			message: "Failed to create month",
-		});
+		return handleDatabaseError(error, res);
 	}
 });
 
 // PUT /api/months/:monthId - Update opening stock
 router.put("/:monthId", authenticateToken, async (req, res) => {
 	const { monthId } = req.params;
+	const actorId = Number(req.user && req.user.userId);
+	if (!actorId) {
+		return res.status(401).json({ status: "error", message: "Unauthorized actor" });
+	}
+
+	const mId = Number(monthId);
+	if (!Number.isInteger(mId) || mId <= 0) {
+		return res.status(400).json({ status: "error", message: "Invalid month ID" });
+	}
+
 	const {
 		opening_rice,
 		opening_dal,
@@ -260,20 +295,33 @@ router.put("/:monthId", authenticateToken, async (req, res) => {
 		}
 	}
 
+	const client = await pool.connect();
 	try {
-		const checkResult = await pool.query(
-			`SELECT id FROM months WHERE id = $1 AND user_id = $2`,
-			[monthId, req.user.userId],
+		await client.query("BEGIN");
+		await acquireMonthLock(client, mId);
+
+		const checkResult = await client.query(
+			`SELECT id, status FROM months WHERE id = $1 AND user_id = $2`,
+			[mId, actorId],
 		);
 
 		if (checkResult.rows.length === 0) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({
 				status: "error",
 				message: "Month not found",
 			});
 		}
 
-		const result = await pool.query(
+		if (checkResult.rows[0].status !== "DRAFT") {
+			await client.query("ROLLBACK");
+			return res.status(409).json({
+				status: "error",
+				message: `MONTH_NOT_IN_DRAFT: Cannot update opening stock of month in status ${checkResult.rows[0].status}`,
+			});
+		}
+
+		const result = await client.query(
 			`UPDATE months
 			SET
 				opening_rice = COALESCE($1, opening_rice),
@@ -295,10 +343,12 @@ router.put("/:monthId", authenticateToken, async (req, res) => {
 				opening_dal !== undefined ? opening_dal : null,
 				opening_oil !== undefined ? opening_oil : null,
 				opening_salt !== undefined ? opening_salt : null,
-				monthId,
-				req.user.userId,
+				mId,
+				actorId,
 			],
 		);
+
+		await client.query("COMMIT");
 
 		return res.json({
 			status: "ok",
@@ -306,61 +356,71 @@ router.put("/:monthId", authenticateToken, async (req, res) => {
 			month: result.rows[0],
 		});
 	} catch (error) {
-		console.error("Update opening stock failed:", error.message);
-		return res.status(500).json({
-			status: "error",
-			message: "Failed to update opening stock",
-		});
+		await client.query("ROLLBACK");
+		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
 });
 
 // DELETE /api/months/:monthId - Delete month and associated daily records
 router.delete("/:monthId", authenticateToken, async (req, res) => {
 	const { monthId } = req.params;
+	const actorId = Number(req.user && req.user.userId);
+	if (!actorId) {
+		return res.status(401).json({ status: "error", message: "Unauthorized actor" });
+	}
 
+	const mId = Number(monthId);
+	if (!Number.isInteger(mId) || mId <= 0) {
+		return res.status(400).json({ status: "error", message: "Invalid month ID" });
+	}
+
+	const client = await pool.connect();
 	try {
-		const checkResult = await pool.query(
-			`SELECT id, month, year FROM months WHERE id = $1 AND user_id = $2`,
-			[monthId, req.user.userId],
+		await client.query("BEGIN");
+		await acquireMonthLock(client, mId);
+
+		const checkResult = await client.query(
+			`SELECT id, month, year, status FROM months WHERE id = $1 AND user_id = $2`,
+			[mId, actorId],
 		);
 
 		if (checkResult.rows.length === 0) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({
 				status: "error",
 				message: "Month not found",
 			});
 		}
 
-		const client = await pool.connect();
-		try {
-			await client.query("BEGIN");
-			await client.query(`DELETE FROM daily_records WHERE month_id = $1`, [monthId]);
-			await client.query(`DELETE FROM months WHERE id = $1 AND user_id = $2`, [
-				monthId,
-				req.user.userId,
-			]);
-			await client.query("COMMIT");
-
-			return res.json({
-				status: "ok",
-				message: "Month and associated records deleted successfully",
-				deletedMonthId: Number(monthId),
-			});
-		} catch (txError) {
+		if (checkResult.rows[0].status !== "DRAFT") {
 			await client.query("ROLLBACK");
-			throw txError;
-		} finally {
-			client.release();
+			return res.status(409).json({
+				status: "error",
+				message: `CANNOT_DELETE_NON_DRAFT: Month ${mId} has status ${checkResult.rows[0].status}; must be DRAFT to delete`,
+			});
 		}
-	} catch (error) {
-		console.error("Delete month failed:", error.message);
-		return res.status(500).json({
-			status: "error",
-			message: "Failed to delete month",
+
+		await client.query(`DELETE FROM daily_records WHERE month_id = $1`, [mId]);
+		await client.query(`DELETE FROM months WHERE id = $1 AND user_id = $2`, [
+			mId,
+			actorId,
+		]);
+		await client.query("COMMIT");
+
+		return res.json({
+			status: "ok",
+			message: "Month and associated records deleted successfully",
+			deletedMonthId: mId,
 		});
+	} catch (txError) {
+		await client.query("ROLLBACK");
+		return handleDatabaseError(txError, res);
+	} finally {
+		client.release();
 	}
 });
-
 // ----------------------------------------------------------------------------
 // Milestone 7B: Month Lifecycle Routes
 // ----------------------------------------------------------------------------
@@ -379,24 +439,33 @@ router.post("/:id/submit", authenticateToken, async (req, res) => {
 	}
 	const monthId = Number(req.params.id);
 
+	const client = await pool.connect();
 	try {
+		await client.query("BEGIN");
+		await acquireMonthLock(client, monthId);
+
 		// Month ownership check
-		const checkResult = await pool.query(
+		const checkResult = await client.query(
 			"SELECT id, user_id, status FROM months WHERE id = $1",
 			[monthId],
 		);
 		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({ status: "error", message: "Month not found" });
 		}
 
-		await pool.query("SELECT fn_submit_month($1, $2)", [monthId, actorId]);
+		await client.query("SELECT fn_submit_month($1, $2)", [monthId, actorId]);
+		await client.query("COMMIT");
 
 		return res.json({
 			status: "ok",
 			message: "Month submitted successfully",
 		});
 	} catch (error) {
+		await client.query("ROLLBACK");
 		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
 });
 
@@ -420,28 +489,37 @@ router.post("/:id/retract", authenticateToken, async (req, res) => {
 		return res.status(400).json({ status: "error", message: reasonError });
 	}
 
+	const client = await pool.connect();
 	try {
+		await client.query("BEGIN");
+		await acquireMonthLock(client, monthId);
+
 		// Month ownership check
-		const checkResult = await pool.query(
+		const checkResult = await client.query(
 			"SELECT id, user_id, status FROM months WHERE id = $1",
 			[monthId],
 		);
 		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({ status: "error", message: "Month not found" });
 		}
 
-		await pool.query("SELECT fn_retract_month($1, $2, $3)", [
+		await client.query("SELECT fn_retract_month($1, $2, $3)", [
 			monthId,
 			actorId,
 			reason.trim(),
 		]);
+		await client.query("COMMIT");
 
 		return res.json({
 			status: "ok",
 			message: "Month retracted successfully",
 		});
 	} catch (error) {
+		await client.query("ROLLBACK");
 		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
 });
 
@@ -459,30 +537,114 @@ router.post("/:id/finalize", authenticateToken, async (req, res) => {
 	}
 	const monthId = Number(req.params.id);
 
+	const client = await pool.connect();
 	try {
+		await client.query("BEGIN");
+		await acquireMonthLock(client, monthId);
+
 		// Month ownership check
-		const checkResult = await pool.query(
+		const checkResult = await client.query(
 			"SELECT id, user_id, status FROM months WHERE id = $1",
 			[monthId],
 		);
 		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({ status: "error", message: "Month not found" });
 		}
 
-		await pool.query("SELECT fn_finalize_month($1, $2)", [monthId, actorId]);
+		await client.query("SELECT fn_finalize_month($1, $2)", [monthId, actorId]);
+		await client.query("COMMIT");
 
 		return res.json({
 			status: "ok",
 			message: "Month finalized successfully",
 		});
 	} catch (error) {
+		await client.query("ROLLBACK");
 		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
 });
 
 // ----------------------------------------------------------------------------
-// Milestone 7B: Inventory Movement Routes
+// Milestone 7B & 8A: Inventory Routes
 // ----------------------------------------------------------------------------
+
+// GET /api/months/:monthId/inventory/events - List inventory events for a month
+router.get("/:monthId/inventory/events", authenticateToken, async (req, res) => {
+	const actorError = validateActorId(req.user && req.user.userId);
+	if (actorError) {
+		return res.status(401).json({ status: "error", message: actorError });
+	}
+	const actorId = Number(req.user.userId);
+
+	const idError = validatePositiveInteger(req.params.monthId, "Month ID");
+	if (idError) {
+		return res.status(400).json({ status: "error", message: idError });
+	}
+	const monthId = Number(req.params.monthId);
+
+	try {
+		// 1. Verify month exists and belongs to authenticated user (Tenant Isolation)
+		const checkResult = await pool.query(
+			"SELECT id, user_id, status, month, year FROM months WHERE id = $1",
+			[monthId],
+		);
+		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		// 2. Fetch inventory events in deterministic chronological order (secondary sort: id ASC)
+		const eventsResult = await pool.query(
+			`SELECT
+				ie.id,
+				ie.month_id,
+				ie.event_date::text AS event_date,
+				ie.event_type,
+				ie.commodity,
+				ie.quantity,
+				ie.unit,
+				ie.borrowing_event_id,
+				ie.reversal_of_event_id,
+				ie.incident_id,
+				oi.incident_type,
+				ie.lender_or_recipient,
+				ie.notes,
+				ie.created_at
+			 FROM inventory_events ie
+			 LEFT JOIN operational_incidents oi ON ie.incident_id = oi.id
+			 WHERE ie.month_id = $1
+			 ORDER BY ie.event_date ASC, ie.id ASC`,
+			[monthId],
+		);
+
+		const events = eventsResult.rows.map((row) => ({
+			id: row.id,
+			month_id: row.month_id,
+			event_date: row.event_date,
+			event_type: row.event_type,
+			commodity: row.commodity,
+			quantity: Number(row.quantity),
+			unit: row.unit,
+			borrowing_event_id: row.borrowing_event_id,
+			reversal_of_event_id: row.reversal_of_event_id,
+			incident_id: row.incident_id,
+			incident_type: row.incident_type || null,
+			lender_or_recipient: row.lender_or_recipient,
+			notes: row.notes,
+			created_at: row.created_at,
+		}));
+
+		return res.json({
+			status: "ok",
+			monthId,
+			events,
+		});
+	} catch (error) {
+		return handleDatabaseError(error, res);
+	}
+});
 
 // POST /api/months/:monthId/inventory/borrowed-inflows - Record borrowed stock inflow
 router.post("/:monthId/inventory/borrowed-inflows", authenticateToken, async (req, res) => {
@@ -516,17 +678,30 @@ router.post("/:monthId/inventory/borrowed-inflows", authenticateToken, async (re
 		return res.status(400).json({ status: "error", message: "Lender is required" });
 	}
 
+	const client = await pool.connect();
 	try {
+		await client.query("BEGIN");
+		await acquireMonthLock(client, monthId);
+
 		// Month ownership check with authoritative month and year
-		const checkResult = await pool.query(
+		const checkResult = await client.query(
 			"SELECT id, user_id, status, month, year FROM months WHERE id = $1",
 			[monthId],
 		);
 		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({ status: "error", message: "Month not found" });
 		}
 
 		const targetMonth = checkResult.rows[0];
+		if (targetMonth.status !== "DRAFT") {
+			await client.query("ROLLBACK");
+			return res.status(409).json({
+				status: "error",
+				message: `MONTH_NOT_IN_DRAFT: Parent month is ${targetMonth.status}`,
+			});
+		}
+
 		// Verify event_date belongs to target month/year
 		const monthBoundError = validateDateInMonth(
 			event_date,
@@ -535,10 +710,11 @@ router.post("/:monthId/inventory/borrowed-inflows", authenticateToken, async (re
 			"Event date",
 		);
 		if (monthBoundError) {
+			await client.query("ROLLBACK");
 			return res.status(400).json({ status: "error", message: monthBoundError });
 		}
 
-		const result = await pool.query(
+		const result = await client.query(
 			"SELECT fn_record_borrowed_inflow($1, $2, $3, $4, $5, $6, $7, $8) AS event_id",
 			[
 				monthId,
@@ -552,13 +728,17 @@ router.post("/:monthId/inventory/borrowed-inflows", authenticateToken, async (re
 			],
 		);
 
+		await client.query("COMMIT");
 		return res.status(201).json({
 			status: "ok",
 			message: "Borrowed inflow recorded successfully",
 			eventId: result.rows[0].event_id,
 		});
 	} catch (error) {
+		await client.query("ROLLBACK");
 		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
 });
 
@@ -593,17 +773,48 @@ router.post("/:monthId/inventory/repayments", authenticateToken, async (req, res
 		return res.status(400).json({ status: "error", message: qtyFormatError });
 	}
 
+	const client = await pool.connect();
 	try {
-		// 1. Verify repayment month exists and belongs to authenticated user
-		const monthResult = await pool.query(
+		await client.query("BEGIN");
+
+		// 1. Verify borrowing liability exists and find originating month
+		const liabilityResult = await client.query(
+			`SELECT b.id, b.originating_month_id, b.borrowed_quantity, b.repaid_quantity, b.commodity, b.unit, m.user_id
+			 FROM borrowed_stock_liabilities b
+			 JOIN months m ON b.originating_month_id = m.id
+			 WHERE b.borrowing_event_id = $1`,
+			[Number(borrowing_event_id)],
+		);
+		if (liabilityResult.rows.length === 0 || liabilityResult.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
+			return res.status(404).json({ status: "error", message: "Borrowing event not found" });
+		}
+
+		const liability = liabilityResult.rows[0];
+		const originatingMonthId = Number(liability.originating_month_id);
+
+		// 2. Deterministic ascending multi-month lock acquisition
+		await acquireMultiMonthLock(client, [repaymentMonthId, originatingMonthId]);
+
+		// 3. Verify repayment month exists and belongs to authenticated user
+		const monthResult = await client.query(
 			"SELECT id, user_id, status, month, year FROM months WHERE id = $1",
 			[repaymentMonthId],
 		);
 		if (monthResult.rows.length === 0 || monthResult.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({ status: "error", message: "Month not found" });
 		}
 
 		const repaymentMonth = monthResult.rows[0];
+		if (repaymentMonth.status !== "DRAFT") {
+			await client.query("ROLLBACK");
+			return res.status(409).json({
+				status: "error",
+				message: `MONTH_NOT_IN_DRAFT: Repayment month is ${repaymentMonth.status}`,
+			});
+		}
+
 		// Verify event_date belongs to repayment month/year
 		const monthBoundError = validateDateInMonth(
 			event_date,
@@ -612,22 +823,10 @@ router.post("/:monthId/inventory/repayments", authenticateToken, async (req, res
 			"Repayment event date",
 		);
 		if (monthBoundError) {
+			await client.query("ROLLBACK");
 			return res.status(400).json({ status: "error", message: monthBoundError });
 		}
 
-		// 2. Verify borrowing liability exists and its originating month belongs to authenticated user
-		const liabilityResult = await pool.query(
-			`SELECT b.id, b.originating_month_id, b.borrowed_quantity, b.repaid_quantity, b.commodity, b.unit, m.user_id
-			 FROM borrowed_stock_liabilities b
-			 JOIN months m ON b.originating_month_id = m.id
-			 WHERE b.borrowing_event_id = $1`,
-			[Number(borrowing_event_id)],
-		);
-		if (liabilityResult.rows.length === 0 || liabilityResult.rows[0].user_id !== actorId) {
-			return res.status(404).json({ status: "error", message: "Borrowing event not found" });
-		}
-
-		const liability = liabilityResult.rows[0];
 		// Commodity and unit precision validation
 		const commodityQtyError = validateCommodityQuantityUnit(
 			liability.commodity,
@@ -636,10 +835,11 @@ router.post("/:monthId/inventory/repayments", authenticateToken, async (req, res
 			{ allowSigned: false },
 		);
 		if (commodityQtyError) {
+			await client.query("ROLLBACK");
 			return res.status(400).json({ status: "error", message: commodityQtyError });
 		}
 
-		const result = await pool.query(
+		const result = await client.query(
 			"SELECT fn_record_borrowed_repayment($1, $2, $3, $4, $5, $6, $7) AS event_id",
 			[
 				repaymentMonthId,
@@ -652,13 +852,17 @@ router.post("/:monthId/inventory/repayments", authenticateToken, async (req, res
 			],
 		);
 
+		await client.query("COMMIT");
 		return res.status(201).json({
 			status: "ok",
 			message: "Borrowed repayment recorded successfully",
 			eventId: result.rows[0].event_id,
 		});
 	} catch (error) {
+		await client.query("ROLLBACK");
 		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
 });
 
@@ -696,25 +900,22 @@ router.post("/:monthId/inventory/repayment-reversals", authenticateToken, async 
 		return res.status(400).json({ status: "error", message: qtyFormatError });
 	}
 
+	const client = await pool.connect();
 	try {
-		// 1. Verify reversal month exists and belongs to authenticated user
-		const monthResult = await pool.query(
-			"SELECT id, user_id, status FROM months WHERE id = $1",
-			[reversalMonthId],
-		);
-		if (monthResult.rows.length === 0 || monthResult.rows[0].user_id !== actorId) {
-			return res.status(404).json({ status: "error", message: "Month not found" });
-		}
+		await client.query("BEGIN");
 
-		// 2. Verify target repayment event exists and belongs to user's month
-		const eventResult = await pool.query(
-			`SELECT e.id, e.month_id, e.commodity, e.unit, e.quantity, m.user_id
+		// 1. Verify target repayment event exists and retrieve borrowing liability originating month
+		const eventResult = await client.query(
+			`SELECT e.id, e.month_id, e.commodity, e.unit, e.quantity, e.borrowing_event_id, m.user_id,
+			        b.originating_month_id
 			 FROM inventory_events e
 			 JOIN months m ON e.month_id = m.id
+			 LEFT JOIN borrowed_stock_liabilities b ON e.borrowing_event_id = b.borrowing_event_id
 			 WHERE e.id = $1 AND e.event_type = 'BORROWED_REPAYMENT'`,
 			[Number(target_repayment_id)],
 		);
 		if (eventResult.rows.length === 0 || eventResult.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({
 				status: "error",
 				message: "Target repayment event not found",
@@ -722,6 +923,33 @@ router.post("/:monthId/inventory/repayment-reversals", authenticateToken, async 
 		}
 
 		const repayEvent = eventResult.rows[0];
+		const affectedMonths = [
+			reversalMonthId,
+			Number(repayEvent.month_id),
+			repayEvent.originating_month_id ? Number(repayEvent.originating_month_id) : null,
+		];
+
+		// 2. Deterministic ascending multi-month lock acquisition
+		await acquireMultiMonthLock(client, affectedMonths);
+
+		// 3. Verify reversal month exists and is in DRAFT
+		const monthResult = await client.query(
+			"SELECT id, user_id, status FROM months WHERE id = $1",
+			[reversalMonthId],
+		);
+		if (monthResult.rows.length === 0 || monthResult.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		if (monthResult.rows[0].status !== "DRAFT") {
+			await client.query("ROLLBACK");
+			return res.status(409).json({
+				status: "error",
+				message: `MONTH_NOT_IN_DRAFT: Reversal month is ${monthResult.rows[0].status}`,
+			});
+		}
+
 		const commodityQtyError = validateCommodityQuantityUnit(
 			repayEvent.commodity,
 			quantity,
@@ -729,10 +957,11 @@ router.post("/:monthId/inventory/repayment-reversals", authenticateToken, async 
 			{ allowSigned: false },
 		);
 		if (commodityQtyError) {
+			await client.query("ROLLBACK");
 			return res.status(400).json({ status: "error", message: commodityQtyError });
 		}
 
-		const result = await pool.query(
+		const result = await client.query(
 			"SELECT fn_record_repayment_reversal($1, $2, $3, $4, $5, $6) AS event_id",
 			[
 				reversalMonthId,
@@ -744,13 +973,17 @@ router.post("/:monthId/inventory/repayment-reversals", authenticateToken, async 
 			],
 		);
 
+		await client.query("COMMIT");
 		return res.status(201).json({
 			status: "ok",
 			message: "Repayment reversal recorded successfully",
 			eventId: result.rows[0].event_id,
 		});
 	} catch (error) {
+		await client.query("ROLLBACK");
 		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
 });
 
@@ -792,17 +1025,30 @@ router.post("/:monthId/inventory/physical-adjustments", authenticateToken, async
 		return res.status(400).json({ status: "error", message: reasonError });
 	}
 
+	const client = await pool.connect();
 	try {
+		await client.query("BEGIN");
+		await acquireMonthLock(client, monthId);
+
 		// Month ownership check
-		const checkResult = await pool.query(
+		const checkResult = await client.query(
 			"SELECT id, user_id, status FROM months WHERE id = $1",
 			[monthId],
 		);
 		if (checkResult.rows.length === 0 || checkResult.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({ status: "error", message: "Month not found" });
 		}
 
-		const result = await pool.query(
+		if (checkResult.rows[0].status !== "DRAFT") {
+			await client.query("ROLLBACK");
+			return res.status(409).json({
+				status: "error",
+				message: `MONTH_NOT_IN_DRAFT: Parent month is ${checkResult.rows[0].status}`,
+			});
+		}
+
+		const result = await client.query(
 			"SELECT fn_record_physical_adjustment($1, $2, $3, $4, $5, $6, $7, $8) AS event_id",
 			[
 				monthId,
@@ -816,13 +1062,94 @@ router.post("/:monthId/inventory/physical-adjustments", authenticateToken, async
 			],
 		);
 
+		await client.query("COMMIT");
 		return res.status(201).json({
 			status: "ok",
 			message: "Physical adjustment recorded successfully",
 			eventId: result.rows[0].event_id,
 		});
 	} catch (error) {
+		await client.query("ROLLBACK");
 		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
+	}
+});
+
+// PATCH /api/months/:monthId/schedule - Update schedule and calendar dependencies
+router.patch("/:monthId/schedule", authenticateToken, async (req, res) => {
+	const actorError = validateActorId(req.user && req.user.userId);
+	if (actorError) {
+		return res.status(401).json({ status: "error", message: actorError });
+	}
+	const actorId = Number(req.user.userId);
+
+	const idError = validatePositiveInteger(req.params.monthId, "Month ID");
+	if (idError) {
+		return res.status(400).json({ status: "error", message: idError });
+	}
+	const monthId = Number(req.params.monthId);
+
+	const { schedule_id, calendar_source, calendar_revision, formula_version } = req.body || {};
+
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		await acquireMonthLock(client, monthId);
+
+		const monthCheck = await client.query(
+			"SELECT id, user_id, status FROM months WHERE id = $1",
+			[monthId],
+		);
+		if (monthCheck.rows.length === 0 || monthCheck.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		if (monthCheck.rows[0].status !== "DRAFT") {
+			await client.query("ROLLBACK");
+			return res.status(409).json({
+				status: "error",
+				message: `MONTH_NOT_IN_DRAFT: Cannot update schedule of month in status ${monthCheck.rows[0].status}`,
+			});
+		}
+
+		if (schedule_id !== undefined) {
+			const schedCheck = await client.query("SELECT id FROM schedules WHERE id = $1", [schedule_id]);
+			if (schedCheck.rows.length === 0) {
+				await client.query("ROLLBACK");
+				return res.status(404).json({ status: "error", message: "Schedule not found" });
+			}
+		}
+
+		const updateResult = await client.query(
+			`UPDATE months
+			 SET schedule_id = COALESCE($1, schedule_id),
+			     calendar_source = COALESCE($2, calendar_source),
+			     calendar_revision = COALESCE($3, calendar_revision),
+			     formula_version = COALESCE($4, formula_version)
+			 WHERE id = $5
+			 RETURNING id, month, year, status, schedule_id, calendar_source, calendar_revision, formula_version`,
+			[
+				schedule_id !== undefined ? Number(schedule_id) : null,
+				calendar_source !== undefined ? String(calendar_source).trim() : null,
+				calendar_revision !== undefined ? Number(calendar_revision) : null,
+				formula_version !== undefined ? Number(formula_version) : null,
+				monthId,
+			],
+		);
+
+		await client.query("COMMIT");
+		return res.json({
+			status: "ok",
+			message: "Month schedule updated successfully",
+			month: updateResult.rows[0],
+		});
+	} catch (error) {
+		await client.query("ROLLBACK");
+		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
 });
 

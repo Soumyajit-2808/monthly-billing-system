@@ -1,6 +1,8 @@
 const express = require("express");
 const pool = require("../../db");
 const { authenticateToken } = require("../middleware/auth.middleware");
+const { acquireMonthLock } = require("../utils/month-lock");
+const { handleDatabaseError } = require("../utils/db-error-handler");
 
 const router = express.Router({ mergeParams: true });
 
@@ -100,7 +102,11 @@ router.get("/", authenticateToken, async (req, res) => {
 				rice_received,
 				dal_received,
 				oil_received,
-				salt_received
+				salt_received,
+				is_standard_issue_confirmed,
+				issue_confirmation_hash,
+				confirmed_at,
+				confirmed_by
 			FROM daily_records
 			WHERE month_id = $1
 			ORDER BY date ASC`,
@@ -125,14 +131,28 @@ router.get("/", authenticateToken, async (req, res) => {
 // POST /api/months/:monthId/daily-records (Single record creation)
 router.post("/", authenticateToken, async (req, res) => {
 	const { monthId } = req.params;
+	const actorId = Number(req.user && req.user.userId);
+	if (!actorId) {
+		return res.status(401).json({ status: "error", message: "Unauthorized actor" });
+	}
 
+	const mId = Number(monthId);
+	if (!Number.isInteger(mId) || mId <= 0) {
+		return res.status(400).json({ status: "error", message: "Invalid month ID" });
+	}
+
+	const client = await pool.connect();
 	try {
-		const monthResult = await pool.query(
-			`SELECT id, month, year FROM months WHERE id = $1 AND user_id = $2`,
-			[monthId, req.user.userId],
+		await client.query("BEGIN");
+		await acquireMonthLock(client, mId);
+
+		const monthResult = await client.query(
+			`SELECT id, month, year, status FROM months WHERE id = $1 AND user_id = $2`,
+			[mId, actorId],
 		);
 
 		if (monthResult.rows.length === 0) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({
 				status: "error",
 				message: "Month not found",
@@ -140,8 +160,17 @@ router.post("/", authenticateToken, async (req, res) => {
 		}
 
 		const monthRow = monthResult.rows[0];
+		if (monthRow.status !== "DRAFT") {
+			await client.query("ROLLBACK");
+			return res.status(409).json({
+				status: "error",
+				message: `MONTH_NOT_IN_DRAFT: Parent month is ${monthRow.status}`,
+			});
+		}
+
 		const validationError = validateSingleRecord(req.body, monthRow);
 		if (validationError) {
+			await client.query("ROLLBACK");
 			return res.status(400).json({
 				status: "error",
 				message: validationError,
@@ -163,7 +192,7 @@ router.post("/", authenticateToken, async (req, res) => {
 			salt_received,
 		} = req.body;
 
-		const result = await pool.query(
+		const result = await client.query(
 			`INSERT INTO daily_records (
 				month_id,
 				date,
@@ -194,9 +223,13 @@ router.post("/", authenticateToken, async (req, res) => {
 				rice_received,
 				dal_received,
 				oil_received,
-				salt_received`,
+				salt_received,
+				is_standard_issue_confirmed,
+				issue_confirmation_hash,
+				confirmed_at,
+				confirmed_by`,
 			[
-				monthId,
+				mId,
 				date,
 				status,
 				pregnant_mothers ?? 0,
@@ -212,30 +245,32 @@ router.post("/", authenticateToken, async (req, res) => {
 			],
 		);
 
+		await client.query("COMMIT");
 		return res.status(201).json({
 			status: "ok",
 			message: "Daily record created successfully",
 			dailyRecord: result.rows[0],
 		});
 	} catch (error) {
-		if (error.code === "23505") {
-			return res.status(409).json({
-				status: "error",
-				message: "A daily record already exists for this date",
-			});
-		}
-
-		console.error("Daily record creation failed:", error.message);
-		return res.status(500).json({
-			status: "error",
-			message: "Failed to create daily record",
-		});
+		await client.query("ROLLBACK");
+		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
 });
 
 // PUT /api/months/:monthId/daily-records/batch
 router.put("/batch", authenticateToken, async (req, res) => {
 	const { monthId } = req.params;
+	const actorId = Number(req.user && req.user.userId);
+	if (!actorId) {
+		return res.status(401).json({ status: "error", message: "Unauthorized actor" });
+	}
+
+	const mId = Number(monthId);
+	if (!Number.isInteger(mId) || mId <= 0) {
+		return res.status(400).json({ status: "error", message: "Invalid month ID" });
+	}
 
 	const records = Array.isArray(req.body)
 		? req.body
@@ -248,13 +283,18 @@ router.put("/batch", authenticateToken, async (req, res) => {
 		});
 	}
 
+	const client = await pool.connect();
 	try {
-		const monthResult = await pool.query(
-			`SELECT id, month, year FROM months WHERE id = $1 AND user_id = $2`,
-			[monthId, req.user.userId],
+		await client.query("BEGIN");
+		await acquireMonthLock(client, mId);
+
+		const monthResult = await client.query(
+			`SELECT id, month, year, status FROM months WHERE id = $1 AND user_id = $2`,
+			[mId, actorId],
 		);
 
 		if (monthResult.rows.length === 0) {
+			await client.query("ROLLBACK");
 			return res.status(404).json({
 				status: "error",
 				message: "Month not found",
@@ -262,12 +302,20 @@ router.put("/batch", authenticateToken, async (req, res) => {
 		}
 
 		const monthRow = monthResult.rows[0];
+		if (monthRow.status !== "DRAFT") {
+			await client.query("ROLLBACK");
+			return res.status(409).json({
+				status: "error",
+				message: `MONTH_NOT_IN_DRAFT: Parent month is ${monthRow.status}`,
+			});
+		}
 
-		// Validate every record upfront before starting transaction
+		// Validate every record upfront
 		for (let i = 0; i < records.length; i++) {
 			const record = records[i];
 			const validationError = validateSingleRecord(record, monthRow);
 			if (validationError) {
+				await client.query("ROLLBACK");
 				return res.status(400).json({
 					status: "error",
 					message: `Record ${i + 1}: ${validationError}`,
@@ -279,6 +327,7 @@ router.put("/batch", authenticateToken, async (req, res) => {
 		const dateSet = new Set();
 		for (const record of records) {
 			if (dateSet.has(record.date)) {
+				await client.query("ROLLBACK");
 				return res.status(400).json({
 					status: "error",
 					message: `Duplicate date ${record.date} found in batch request`,
@@ -287,79 +336,191 @@ router.put("/batch", authenticateToken, async (req, res) => {
 			dateSet.add(record.date);
 		}
 
-		const client = await pool.connect();
-		try {
-			await client.query("BEGIN");
-
-			for (const record of records) {
-				await client.query(
-					`INSERT INTO daily_records (
-						month_id,
-						date,
-						status,
-						pregnant_mothers,
-						lactating_mothers,
-						boys_6m_3y,
-						girls_6m_3y,
-						boys_3y_6y,
-						girls_3y_6y,
-						rice_received,
-						dal_received,
-						oil_received,
-						salt_received
-					)
-					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-					ON CONFLICT (month_id, date)
-					DO UPDATE SET
-						status = EXCLUDED.status,
-						pregnant_mothers = EXCLUDED.pregnant_mothers,
-						lactating_mothers = EXCLUDED.lactating_mothers,
-						boys_6m_3y = EXCLUDED.boys_6m_3y,
-						girls_6m_3y = EXCLUDED.girls_6m_3y,
-						boys_3y_6y = EXCLUDED.boys_3y_6y,
-						girls_3y_6y = EXCLUDED.girls_3y_6y,
-						rice_received = EXCLUDED.rice_received,
-						dal_received = EXCLUDED.dal_received,
-						oil_received = EXCLUDED.oil_received,
-						salt_received = EXCLUDED.salt_received`,
-					[
-						monthId,
-						record.date,
-						record.status,
-						record.pregnant_mothers ?? 0,
-						record.lactating_mothers ?? 0,
-						record.boys_6m_3y ?? 0,
-						record.girls_6m_3y ?? 0,
-						record.boys_3y_6y ?? 0,
-						record.girls_3y_6y ?? 0,
-						record.rice_received ?? 0,
-						record.dal_received ?? 0,
-						record.oil_received ?? 0,
-						record.salt_received ?? 0,
-					],
-				);
-			}
-
-			await client.query("COMMIT");
-
-			return res.json({
-				status: "ok",
-				message: "Daily records saved successfully",
-				savedCount: records.length,
-				monthId: Number(monthId),
-			});
-		} catch (txError) {
-			await client.query("ROLLBACK");
-			throw txError;
-		} finally {
-			client.release();
+		for (const record of records) {
+			await client.query(
+				`INSERT INTO daily_records (
+					month_id,
+					date,
+					status,
+					pregnant_mothers,
+					lactating_mothers,
+					boys_6m_3y,
+					girls_6m_3y,
+					boys_3y_6y,
+					girls_3y_6y,
+					rice_received,
+					dal_received,
+					oil_received,
+					salt_received
+				)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+				ON CONFLICT (month_id, date)
+				DO UPDATE SET
+					status = EXCLUDED.status,
+					pregnant_mothers = EXCLUDED.pregnant_mothers,
+					lactating_mothers = EXCLUDED.lactating_mothers,
+					boys_6m_3y = EXCLUDED.boys_6m_3y,
+					girls_6m_3y = EXCLUDED.girls_6m_3y,
+					boys_3y_6y = EXCLUDED.boys_3y_6y,
+					girls_3y_6y = EXCLUDED.girls_3y_6y,
+					rice_received = EXCLUDED.rice_received,
+					dal_received = EXCLUDED.dal_received,
+					oil_received = EXCLUDED.oil_received,
+					salt_received = EXCLUDED.salt_received`,
+				[
+					mId,
+					record.date,
+					record.status,
+					record.pregnant_mothers ?? 0,
+					record.lactating_mothers ?? 0,
+					record.boys_6m_3y ?? 0,
+					record.girls_6m_3y ?? 0,
+					record.boys_3y_6y ?? 0,
+					record.girls_3y_6y ?? 0,
+					record.rice_received ?? 0,
+					record.dal_received ?? 0,
+					record.oil_received ?? 0,
+					record.salt_received ?? 0,
+				],
+			);
 		}
-	} catch (error) {
-		console.error("Batch daily records failed:", error.message);
-		return res.status(500).json({
-			status: "error",
-			message: "Failed to save daily records batch",
+
+		await client.query("COMMIT");
+
+		return res.json({
+			status: "ok",
+			message: "Daily records saved successfully",
+			savedCount: records.length,
+			monthId: mId,
 		});
+	} catch (txError) {
+		await client.query("ROLLBACK");
+		return handleDatabaseError(txError, res);
+	} finally {
+		client.release();
+	}
+});
+
+// DELETE /api/months/:monthId/daily-records/:recordId
+router.delete("/:recordId", authenticateToken, async (req, res) => {
+	const { monthId, recordId } = req.params;
+	const actorId = Number(req.user && req.user.userId);
+	if (!actorId) {
+		return res.status(401).json({ status: "error", message: "Unauthorized actor" });
+	}
+
+	const mId = Number(monthId);
+	const rId = Number(recordId);
+	if (!Number.isInteger(mId) || mId <= 0 || !Number.isInteger(rId) || rId <= 0) {
+		return res.status(400).json({ status: "error", message: "Invalid monthId or recordId" });
+	}
+
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		await acquireMonthLock(client, mId);
+
+		const monthCheck = await client.query(
+			"SELECT id, user_id, status FROM months WHERE id = $1",
+			[mId],
+		);
+		if (monthCheck.rows.length === 0 || monthCheck.rows[0].user_id !== actorId) {
+			await client.query("ROLLBACK");
+			return res.status(404).json({ status: "error", message: "Month not found" });
+		}
+
+		if (monthCheck.rows[0].status !== "DRAFT") {
+			await client.query("ROLLBACK");
+			return res.status(409).json({
+				status: "error",
+				message: `MONTH_NOT_IN_DRAFT: Parent month is ${monthCheck.rows[0].status}`,
+			});
+		}
+
+		const delResult = await client.query(
+			"DELETE FROM daily_records WHERE id = $1 AND month_id = $2 RETURNING id",
+			[rId, mId],
+		);
+
+		if (delResult.rows.length === 0) {
+			await client.query("ROLLBACK");
+			return res.status(404).json({ status: "error", message: "Daily record not found" });
+		}
+
+		await client.query("COMMIT");
+		return res.json({
+			status: "ok",
+			message: "Daily record deleted successfully",
+			deletedRecordId: rId,
+		});
+	} catch (error) {
+		await client.query("ROLLBACK");
+		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
+	}
+});
+
+// POST /api/months/:monthId/daily-records/:recordId/confirm
+router.post("/:recordId/confirm", authenticateToken, async (req, res) => {
+	const { monthId, recordId } = req.params;
+	const actorId = Number(req.user && req.user.userId);
+	if (!actorId) {
+		return res.status(401).json({ status: "error", message: "Unauthorized actor" });
+	}
+
+	const mId = Number(monthId);
+	const rId = Number(recordId);
+	if (!Number.isInteger(mId) || mId <= 0 || !Number.isInteger(rId) || rId <= 0) {
+		return res.status(400).json({ status: "error", message: "Invalid monthId or recordId" });
+	}
+
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		await acquireMonthLock(client, mId);
+
+		const recCheck = await client.query(
+			"SELECT id, month_id FROM daily_records WHERE id = $1",
+			[rId],
+		);
+		if (recCheck.rows.length === 0 || Number(recCheck.rows[0].month_id) !== mId) {
+			await client.query("ROLLBACK");
+			return res.status(404).json({
+				status: "error",
+				message: "Daily record not found in specified month",
+			});
+		}
+
+		// Call stored procedure: sp_confirm_daily_issue(record_id, requesting_user_id, actor_user_id)
+		await client.query("CALL sp_confirm_daily_issue($1, $2, $3)", [rId, actorId, actorId]);
+
+		const confirmedRes = await client.query(
+			`SELECT 
+				id,
+				month_id,
+				date::text AS date,
+				status,
+				is_standard_issue_confirmed,
+				issue_confirmation_hash,
+				confirmed_at,
+				confirmed_by
+			 FROM daily_records
+			 WHERE id = $1`,
+			[rId],
+		);
+
+		await client.query("COMMIT");
+		return res.json({
+			status: "ok",
+			message: "Daily issue confirmed successfully",
+			dailyRecord: confirmedRes.rows[0],
+		});
+	} catch (error) {
+		await client.query("ROLLBACK");
+		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
 });
 

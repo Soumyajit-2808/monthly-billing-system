@@ -236,29 +236,88 @@ repay_summary AS (
 )
 SELECT
     bl.id AS liability_id,
-    COALESCE(bl.borrowing_event_id, be.borrowing_event_id) AS borrowing_event_id,
+    COALESCE(be.borrowing_event_id, bl.borrowing_event_id) AS borrowing_event_id,
     bl.originating_month_id AS liability_month_id,
     be.event_month_id AS event_month_id,
-    COALESCE(bl.commodity, be.event_commodity) AS commodity,
-    COALESCE(bl.unit, be.event_unit) AS unit,
+    COALESCE(be.event_commodity, bl.commodity) AS commodity,
+    COALESCE(be.event_unit, bl.unit) AS unit,
     bl.borrowed_quantity AS cached_borrowed,
     be.event_quantity AS ledger_borrowed,
     bl.repaid_quantity AS cached_repaid,
-    COALESCE(rs.net_repaid, 0) AS ledger_net_repaid,
-    (COALESCE(bl.borrowed_quantity, be.event_quantity, 0) - COALESCE(bl.repaid_quantity, rs.net_repaid, 0)) AS outstanding_balance,
-    (COALESCE(bl.borrowed_quantity, 0) - COALESCE(be.event_quantity, 0)) AS borrowed_discrepancy,
-    (COALESCE(bl.repaid_quantity, 0) - COALESCE(rs.net_repaid, 0)) AS repaid_discrepancy,
     CASE 
+        WHEN be.borrowing_event_id IS NOT NULL THEN COALESCE(rs.net_repaid, 0)
+        ELSE NULL 
+    END AS ledger_net_repaid,
+    CASE 
+        WHEN be.borrowing_event_id IS NOT NULL THEN (be.event_quantity - COALESCE(rs.net_repaid, 0))
+        ELSE NULL 
+    END AS outstanding_balance,
+    CASE 
+        WHEN bl.id IS NOT NULL AND be.borrowing_event_id IS NOT NULL 
+            THEN (bl.borrowed_quantity - be.event_quantity)
+        ELSE NULL 
+    END AS borrowed_discrepancy,
+    CASE 
+        WHEN bl.id IS NOT NULL AND be.borrowing_event_id IS NOT NULL 
+            THEN (bl.repaid_quantity - COALESCE(rs.net_repaid, 0))
+        ELSE NULL 
+    END AS repaid_discrepancy,
+    CASE 
+        -- A. Relational Orphans (Evaluated first)
         WHEN bl.id IS NULL THEN 'ORPHANED_INFLOW_NO_LIABILITY'
         WHEN be.borrowing_event_id IS NULL THEN 'ORPHANED_LIABILITY_NO_INFLOW'
+
+        -- B. Physical & Structural Specification Mismatches
         WHEN bl.commodity <> be.event_commodity THEN 'COMMODITY_MISMATCH'
         WHEN bl.unit <> be.event_unit THEN 'UNIT_MISMATCH'
         WHEN bl.originating_month_id <> be.event_month_id THEN 'MONTH_MISMATCH'
+
+        -- C. Accounting Ledger Anomalies
+        WHEN COALESCE(rs.net_repaid, 0) < 0 THEN 'NEGATIVE_NET_REPAID'
         WHEN COALESCE(rs.net_repaid, 0) > be.event_quantity THEN 'OVER_REPAID'
+
+        -- D. Complete Six-Combination Cache Status Mismatches
+        WHEN bl.status = 'OUTSTANDING' 
+             AND COALESCE(rs.net_repaid, 0) > 0 
+             AND (be.event_quantity - COALESCE(rs.net_repaid, 0)) > 0 
+             THEN 'STATUS_MISMATCH_OUTSTANDING_CACHE_PARTIAL_LEDGER'
+
+        WHEN bl.status = 'PARTIAL' 
+             AND COALESCE(rs.net_repaid, 0) = 0 
+             THEN 'STATUS_MISMATCH_PARTIAL_CACHE_OUTSTANDING_LEDGER'
+
+        WHEN bl.status = 'SETTLED' 
+             AND COALESCE(rs.net_repaid, 0) = 0 
+             THEN 'STATUS_MISMATCH_SETTLED_CACHE_OUTSTANDING_LEDGER'
+
+        WHEN bl.status = 'SETTLED' 
+             AND (be.event_quantity - COALESCE(rs.net_repaid, 0)) > 0 
+             THEN 'STATUS_MISMATCH_SETTLED_CACHE_PARTIAL_LEDGER'
+
+        WHEN bl.status = 'OUTSTANDING' 
+             AND (be.event_quantity - COALESCE(rs.net_repaid, 0)) = 0 
+             THEN 'STATUS_MISMATCH_OUTSTANDING_CACHE_SETTLED_LEDGER'
+
+        WHEN bl.status = 'PARTIAL' 
+             AND (be.event_quantity - COALESCE(rs.net_repaid, 0)) = 0 
+             THEN 'STATUS_MISMATCH_PARTIAL_CACHE_SETTLED_LEDGER'
+
+        -- E. Quantity Numeric Drift
         WHEN bl.borrowed_quantity <> be.event_quantity THEN 'QUANTITY_MISMATCH'
         WHEN bl.repaid_quantity <> COALESCE(rs.net_repaid, 0) THEN 'REPAYMENT_MISMATCH'
+
         ELSE 'RECONCILED'
-    END AS reconciliation_status
+    END AS reconciliation_status,
+    CASE
+        WHEN be.borrowing_event_id IS NULL THEN 'ORPHANED_NO_LEDGER'
+        WHEN COALESCE(rs.net_repaid, 0) < 0 THEN 'EXCESSIVE_REVERSALS'
+        WHEN (be.event_quantity - COALESCE(rs.net_repaid, 0)) < 0 THEN 'OVER_REPAID'
+        WHEN (be.event_quantity - COALESCE(rs.net_repaid, 0)) = 0 THEN 'SETTLED'
+        WHEN COALESCE(rs.net_repaid, 0) > 0 AND (be.event_quantity - COALESCE(rs.net_repaid, 0)) > 0 THEN 'PARTIAL'
+        WHEN (be.event_quantity - COALESCE(rs.net_repaid, 0)) = be.event_quantity THEN 'OUTSTANDING'
+        ELSE 'OUTSTANDING'
+    END AS derived_status,
+    bl.status AS cached_status
 FROM borrowing_events be
 FULL OUTER JOIN borrowed_stock_liabilities bl 
     ON be.borrowing_event_id = bl.borrowing_event_id

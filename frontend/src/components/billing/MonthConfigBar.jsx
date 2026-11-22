@@ -12,6 +12,7 @@ import {
   FileText,
   Tag,
   Printer,
+  Boxes,
   Send,
   Lock,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ export const MonthConfigBar = ({
   currentMonthId,
   onDeleteMonth,
   onOpenPrintModal,
+  onOpenInventory,
   onSubmitMonth,
   onRetractMonth,
   onFinalizeMonth,
@@ -208,6 +210,20 @@ export const MonthConfigBar = ({
           <Printer size={15} />
           <span>{t('print_btn_preview')}</span>
         </button>
+
+        {/* Physical Stock & Liabilities Ledger Jump Button */}
+        {onOpenInventory && (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={onOpenInventory}
+            title={t('config_inventory_btn')}
+            style={{ borderColor: '#0891b2', color: '#0891b2' }}
+          >
+            <Boxes size={15} />
+            <span>{t('config_inventory_btn')}</span>
+          </button>
+        )}
 
         {/* Delete Month (When authenticated, saved, and DRAFT) */}
         {isAuthenticated && isSaved && monthStatus === 'DRAFT' && onDeleteMonth && (
