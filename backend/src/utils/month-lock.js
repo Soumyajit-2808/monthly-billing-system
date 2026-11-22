@@ -57,7 +57,19 @@ async function acquireMultiMonthLock(client, monthIds) {
 	}
 }
 
+/**
+ * Acquire a transaction-level advisory lock for role governance mutations.
+ * Key convention: pg_advisory_xact_lock(hashtext('role_mutation_lock'), 0)
+ *
+ * @param {import('pg').PoolClient} client - Dedicated PostgreSQL client inside an active transaction.
+ * @returns {Promise<void>}
+ */
+async function acquireRoleMutationLock(client) {
+	await client.query("SELECT pg_advisory_xact_lock(hashtext('role_mutation_lock'), 0)");
+}
+
 module.exports = {
 	acquireMonthLock,
 	acquireMultiMonthLock,
+	acquireRoleMutationLock,
 };

@@ -77,6 +77,9 @@ function handleDatabaseError(error, res) {
 		message.startsWith("MONTH_NOT_DRAFT") ||
 		message.startsWith("MONTH_NOT_IN_DRAFT") ||
 		message.startsWith("CANNOT_MODIFY_CONFIRMED_RECORD") ||
+		message.startsWith("CANNOT_REMOVE_LAST_ACTIVE_ADMIN") ||
+		message.startsWith("CANNOT_DEACTIVATE_LAST_ACTIVE_ADMIN") ||
+		message.startsWith("SOLE_ACTIVE_ADMIN_PRESERVATION") ||
 		message.startsWith("INVALID_REPAYMENT_MONTH") ||
 		message.startsWith("INVALID_REVERSAL_MONTH") ||
 		message.startsWith("CANNOT_DELETE_NON_DRAFT") ||

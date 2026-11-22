@@ -13,6 +13,7 @@ const dailyRecordsRouter = require("./routes/daily-records.routes");
 const billingRouter = require("./routes/billing.routes");
 const holidaysRouter = require("./routes/holidays.routes");
 const inventoryRouter = require("./routes/inventory.routes");
+const adminRouter = require("./routes/admin.routes");
 
 const app = express();
 
@@ -85,6 +86,7 @@ app.use("/api/months/:monthId/daily-records", dailyRecordsRouter);
 app.use("/api/months/:monthId/summary", billingRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/inventory", inventoryRouter);
+app.use("/api/admin", adminRouter);
 
 // Central error handler
 app.use((err, req, res, _next) => {
