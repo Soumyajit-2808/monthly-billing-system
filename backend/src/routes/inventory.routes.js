@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const pool = require("../../db");
-const { authenticateToken } = require("../middleware/auth.middleware");
+const { authenticateToken, requireActiveUser } = require("../middleware/auth.middleware");
 const {
 	validateActorId,
 	validatePositiveInteger,
@@ -20,7 +20,7 @@ const { handleDatabaseError } = require("../utils/db-error-handler");
  *  - status: 'active' (default for repayments: OUTSTANDING and PARTIAL), 'outstanding', 'partial', 'settled', 'all'
  *  - monthId: integer ID of originating month
  */
-router.get("/liabilities", authenticateToken, async (req, res) => {
+router.get("/liabilities", authenticateToken, requireActiveUser, async (req, res) => {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });

@@ -1,6 +1,6 @@
 const express = require("express");
 const pool = require("../../db");
-const { authenticateToken } = require("../middleware/auth.middleware");
+const { authenticateToken, requireActiveUser } = require("../middleware/auth.middleware");
 const { handleDatabaseError } = require("../utils/db-error-handler");
 const {
 	acquireMonthLock,
@@ -20,7 +20,7 @@ const {
 const router = express.Router();
 
 // GET /api/months - List all months for the authenticated user
-router.get("/", authenticateToken, async (req, res) => {
+router.get("/", authenticateToken, requireActiveUser, async (req, res) => {
 	try {
 		const result = await pool.query(
 			`SELECT
@@ -57,7 +57,7 @@ router.get("/", authenticateToken, async (req, res) => {
 });
 
 // GET /api/months/:monthId - Get single month and its daily records
-router.get("/:monthId", authenticateToken, async (req, res) => {
+router.get("/:monthId", authenticateToken, requireActiveUser, async (req, res) => {
 	const { monthId } = req.params;
 
 	try {
@@ -134,7 +134,7 @@ router.get("/:monthId", authenticateToken, async (req, res) => {
 });
 
 // POST /api/months - Create new month
-router.post("/", authenticateToken, async (req, res) => {
+router.post("/", authenticateToken, requireActiveUser, async (req, res) => {
 	const {
 		month,
 		year,
@@ -257,7 +257,7 @@ router.post("/", authenticateToken, async (req, res) => {
 });
 
 // PUT /api/months/:monthId - Update opening stock
-router.put("/:monthId", authenticateToken, async (req, res) => {
+router.put("/:monthId", authenticateToken, requireActiveUser, async (req, res) => {
 	const { monthId } = req.params;
 	const actorId = Number(req.user && req.user.userId);
 	if (!actorId) {
@@ -364,7 +364,7 @@ router.put("/:monthId", authenticateToken, async (req, res) => {
 });
 
 // DELETE /api/months/:monthId - Delete month and associated daily records
-router.delete("/:monthId", authenticateToken, async (req, res) => {
+router.delete("/:monthId", authenticateToken, requireActiveUser, async (req, res) => {
 	const { monthId } = req.params;
 	const actorId = Number(req.user && req.user.userId);
 	if (!actorId) {
@@ -426,7 +426,7 @@ router.delete("/:monthId", authenticateToken, async (req, res) => {
 // ----------------------------------------------------------------------------
 
 // POST /api/months/:id/submit - Submit a month (triggers validation gate)
-router.post("/:id/submit", authenticateToken, async (req, res) => {
+router.post("/:id/submit", authenticateToken, requireActiveUser, async (req, res) => {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });
@@ -470,7 +470,7 @@ router.post("/:id/submit", authenticateToken, async (req, res) => {
 });
 
 // POST /api/months/:id/retract - Retract a submitted month back to DRAFT
-router.post("/:id/retract", authenticateToken, async (req, res) => {
+router.post("/:id/retract", authenticateToken, requireActiveUser, async (req, res) => {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });
@@ -524,7 +524,7 @@ router.post("/:id/retract", authenticateToken, async (req, res) => {
 });
 
 // POST /api/months/:id/finalize - Finalize (lock permanently) a month
-router.post("/:id/finalize", authenticateToken, async (req, res) => {
+router.post("/:id/finalize", authenticateToken, requireActiveUser, async (req, res) => {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });
@@ -572,7 +572,7 @@ router.post("/:id/finalize", authenticateToken, async (req, res) => {
 // ----------------------------------------------------------------------------
 
 // GET /api/months/:monthId/inventory/events - List inventory events for a month
-router.get("/:monthId/inventory/events", authenticateToken, async (req, res) => {
+router.get("/:monthId/inventory/events", authenticateToken, requireActiveUser, async (req, res) => {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });
@@ -647,7 +647,7 @@ router.get("/:monthId/inventory/events", authenticateToken, async (req, res) => 
 });
 
 // POST /api/months/:monthId/inventory/borrowed-inflows - Record borrowed stock inflow
-router.post("/:monthId/inventory/borrowed-inflows", authenticateToken, async (req, res) => {
+router.post("/:monthId/inventory/borrowed-inflows", authenticateToken, requireActiveUser, async (req, res) => {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });
@@ -743,7 +743,7 @@ router.post("/:monthId/inventory/borrowed-inflows", authenticateToken, async (re
 });
 
 // POST /api/months/:monthId/inventory/repayments - Record repayment of borrowed stock
-router.post("/:monthId/inventory/repayments", authenticateToken, async (req, res) => {
+router.post("/:monthId/inventory/repayments", authenticateToken, requireActiveUser, async (req, res) => {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });
@@ -867,7 +867,7 @@ router.post("/:monthId/inventory/repayments", authenticateToken, async (req, res
 });
 
 // POST /api/months/:monthId/inventory/repayment-reversals - Record repayment reversal
-router.post("/:monthId/inventory/repayment-reversals", authenticateToken, async (req, res) => {
+router.post("/:monthId/inventory/repayment-reversals", authenticateToken, requireActiveUser, async (req, res) => {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });
@@ -988,7 +988,7 @@ router.post("/:monthId/inventory/repayment-reversals", authenticateToken, async 
 });
 
 // POST /api/months/:monthId/inventory/physical-adjustments - Record physical adjustment
-router.post("/:monthId/inventory/physical-adjustments", authenticateToken, async (req, res) => {
+router.post("/:monthId/inventory/physical-adjustments", authenticateToken, requireActiveUser, async (req, res) => {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });
@@ -1077,7 +1077,7 @@ router.post("/:monthId/inventory/physical-adjustments", authenticateToken, async
 });
 
 // PATCH /api/months/:monthId/schedule - Update schedule and calendar dependencies
-router.patch("/:monthId/schedule", authenticateToken, async (req, res) => {
+router.patch("/:monthId/schedule", authenticateToken, requireActiveUser, async (req, res) => {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });

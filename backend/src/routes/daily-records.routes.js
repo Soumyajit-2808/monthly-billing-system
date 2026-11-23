@@ -1,6 +1,6 @@
 const express = require("express");
 const pool = require("../../db");
-const { authenticateToken } = require("../middleware/auth.middleware");
+const { authenticateToken, requireActiveUser } = require("../middleware/auth.middleware");
 const { acquireMonthLock } = require("../utils/month-lock");
 const { handleDatabaseError } = require("../utils/db-error-handler");
 
@@ -71,7 +71,7 @@ function validateSingleRecord(record, monthRow) {
 }
 
 // GET /api/months/:monthId/daily-records
-router.get("/", authenticateToken, async (req, res) => {
+router.get("/", authenticateToken, requireActiveUser, async (req, res) => {
 	const { monthId } = req.params;
 
 	try {
@@ -129,7 +129,7 @@ router.get("/", authenticateToken, async (req, res) => {
 });
 
 // POST /api/months/:monthId/daily-records (Single record creation)
-router.post("/", authenticateToken, async (req, res) => {
+router.post("/", authenticateToken, requireActiveUser, async (req, res) => {
 	const { monthId } = req.params;
 	const actorId = Number(req.user && req.user.userId);
 	if (!actorId) {
@@ -260,7 +260,7 @@ router.post("/", authenticateToken, async (req, res) => {
 });
 
 // PUT /api/months/:monthId/daily-records/batch
-router.put("/batch", authenticateToken, async (req, res) => {
+router.put("/batch", authenticateToken, requireActiveUser, async (req, res) => {
 	const { monthId } = req.params;
 	const actorId = Number(req.user && req.user.userId);
 	if (!actorId) {
@@ -402,7 +402,7 @@ router.put("/batch", authenticateToken, async (req, res) => {
 });
 
 // DELETE /api/months/:monthId/daily-records/:recordId
-router.delete("/:recordId", authenticateToken, async (req, res) => {
+router.delete("/:recordId", authenticateToken, requireActiveUser, async (req, res) => {
 	const { monthId, recordId } = req.params;
 	const actorId = Number(req.user && req.user.userId);
 	if (!actorId) {
@@ -462,7 +462,7 @@ router.delete("/:recordId", authenticateToken, async (req, res) => {
 });
 
 // POST /api/months/:monthId/daily-records/:recordId/confirm
-router.post("/:recordId/confirm", authenticateToken, async (req, res) => {
+router.post("/:recordId/confirm", authenticateToken, requireActiveUser, async (req, res) => {
 	const { monthId, recordId } = req.params;
 	const actorId = Number(req.user && req.user.userId);
 	if (!actorId) {

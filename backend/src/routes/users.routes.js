@@ -5,7 +5,7 @@ const pool = require("../../db");
 const { generateOtp } = require("../utils/otp");
 const { sendVerificationOtp } = require("../services/email.service");
 const { generateToken } = require("../utils/jwt");
-const { authenticateToken } = require("../middleware/auth.middleware");
+const { authenticateToken, requireActiveUser } = require("../middleware/auth.middleware");
 const { redactSensitiveData } = require("../utils/sanitizer");
 const {
 	loginLimiter,
@@ -112,7 +112,7 @@ router.post("/login", loginLimiter, async (req, res) => {
 
 	try {
 		const result = await pool.query(
-			`SELECT id, name, email, password_hash, email_verified
+			`SELECT id, name, email, password_hash, email_verified, is_active
              FROM users
              WHERE LOWER(email) = $1`,
 			[cleanEmail],
@@ -143,6 +143,13 @@ router.post("/login", loginLimiter, async (req, res) => {
 			return res.status(401).json({
 				status: "error",
 				message: "Invalid email or password",
+			});
+		}
+
+		if (user.is_active !== true) {
+			return res.status(403).json({
+				status: "error",
+				message: "Account is inactive",
 			});
 		}
 
@@ -394,7 +401,7 @@ router.post("/resend-verification", resendOtpLimiter, async (req, res) => {
 	}
 });
 
-router.get("/profile", authenticateToken, async (req, res) => {
+router.get("/profile", authenticateToken, requireActiveUser, async (req, res) => {
 	try {
 		const result = await pool.query(
 			`SELECT
@@ -438,7 +445,7 @@ router.get("/profile", authenticateToken, async (req, res) => {
 	}
 });
 
-router.put("/profile", authenticateToken, async (req, res) => {
+router.put("/profile", authenticateToken, requireActiveUser, async (req, res) => {
 	const {
 		centre_name,
 		centre_no,

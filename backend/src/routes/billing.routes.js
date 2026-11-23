@@ -1,6 +1,6 @@
 const express = require("express");
 const pool = require("../../db");
-const { authenticateToken } = require("../middleware/auth.middleware");
+const { authenticateToken, requireActiveUser } = require("../middleware/auth.middleware");
 const { guestSummaryLimiter } = require("../middleware/rate-limit.middleware");
 
 const {
@@ -240,7 +240,7 @@ router.post("/guest-summary", guestSummaryLimiter, async (req, res) => {
 });
 
 // GET /api/months/:monthId/summary (Authenticated summary)
-router.get("/", authenticateToken, async (req, res) => {
+router.get("/", authenticateToken, requireActiveUser, async (req, res) => {
 	const { monthId } = req.params;
 
 	if (!monthId) {
