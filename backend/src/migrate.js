@@ -30,6 +30,7 @@ const CANONICAL_MIGRATION_SEQUENCE = Object.freeze([
 	"010_fix_daily_issue_confirmation_schema_drift.sql",
 	"011_harden_daily_issue_confirmation_defensive_lookup.sql",
 	"012_admin_maintenance.sql",
+	"013_account_lifecycle.sql",
 ]);
 
 /**
@@ -1811,6 +1812,46 @@ async function verifyMigrationEffects(client, version) {
 						);
 					}
 				}
+			}
+
+			return true;
+		}
+
+		case "013_account_lifecycle.sql": {
+			// Check public.users columns for account lifecycle
+			const userColsRes = await client.query(`
+				SELECT column_name, data_type, column_default, is_nullable
+				FROM information_schema.columns
+				WHERE table_schema = 'public' AND table_name = 'users' 
+				  AND column_name IN ('token_version', 'password_changed_at', 'password_reset_token_hash', 'password_reset_expires_at')
+			`);
+			const userCols = new Map(userColsRes.rows.map((r) => [r.column_name, r]));
+
+			const hasTokenVersion = userCols.has("token_version");
+			const hasPasswordChangedAt = userCols.has("password_changed_at");
+			const hasResetHash = userCols.has("password_reset_token_hash");
+			const hasResetExpires = userCols.has("password_reset_expires_at");
+
+			if (!hasTokenVersion && !hasPasswordChangedAt && !hasResetHash && !hasResetExpires) {
+				return false;
+			}
+
+			if (!hasTokenVersion || !hasPasswordChangedAt || !hasResetHash || !hasResetExpires) {
+				throw new Error(
+					`AMBIGUOUS_LEGACY_MIGRATION_STATE: Migration '013_account_lifecycle.sql' is partially applied: users.token_version=${hasTokenVersion}, users.password_changed_at=${hasPasswordChangedAt}, users.password_reset_token_hash=${hasResetHash}, users.password_reset_expires_at=${hasResetExpires}!`,
+				);
+			}
+
+			const tvCol = userCols.get("token_version");
+			if (tvCol.data_type !== "integer") {
+				throw new Error(
+					`AMBIGUOUS_LEGACY_MIGRATION_STATE: Column 'users.token_version' has incompatible type: expected 'integer', got '${tvCol.data_type}'!`,
+				);
+			}
+			if (tvCol.is_nullable !== "NO") {
+				throw new Error(
+					`AMBIGUOUS_LEGACY_MIGRATION_STATE: Column 'users.token_version' has incompatible nullability: expected 'NO', got '${tvCol.is_nullable}'!`,
+				);
 			}
 
 			return true;

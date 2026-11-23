@@ -46,14 +46,14 @@ function createRequireAdmin(dbPool = defaultPool) {
 
 		try {
 			const result = await dbPool.query(
-				"SELECT id, role, is_active FROM users WHERE id = $1",
+				"SELECT id, role, is_active, token_version FROM users WHERE id = $1",
 				[userId],
 			);
 
 			if (result.rows.length === 0) {
-				return res.status(401).json({
+				return res.status(403).json({
 					status: "error",
-					message: "User not found or session invalid",
+					message: "Account is inactive",
 				});
 			}
 
@@ -73,8 +73,20 @@ function createRequireAdmin(dbPool = defaultPool) {
 				});
 			}
 
+			const rawClientVersion = req.user && req.user.tokenVersion;
+			const clientVersion = rawClientVersion !== undefined ? Number(rawClientVersion) : 1;
+			const dbVersion = Number(user.token_version || 1);
+
+			if (clientVersion !== dbVersion) {
+				return res.status(401).json({
+					status: "error",
+					message: "Session has been invalidated. Please log in again.",
+				});
+			}
+
 			req.user.role = user.role;
 			req.user.isActive = user.is_active;
+			req.user.tokenVersion = dbVersion;
 
 			next();
 		} catch (error) {
@@ -107,7 +119,7 @@ function createRequireActiveUser(dbPool = defaultPool) {
 
 		try {
 			const result = await dbPool.query(
-				"SELECT id, is_active FROM users WHERE id = $1",
+				"SELECT id, is_active, token_version FROM users WHERE id = $1",
 				[userId],
 			);
 
@@ -127,7 +139,19 @@ function createRequireActiveUser(dbPool = defaultPool) {
 				});
 			}
 
+			const rawClientVersion = req.user && req.user.tokenVersion;
+			const clientVersion = rawClientVersion !== undefined ? Number(rawClientVersion) : 1;
+			const dbVersion = Number(user.token_version || 1);
+
+			if (clientVersion !== dbVersion) {
+				return res.status(401).json({
+					status: "error",
+					message: "Session has been invalidated. Please log in again.",
+				});
+			}
+
 			req.user.isActive = user.is_active;
+			req.user.tokenVersion = dbVersion;
 
 			next();
 		} catch (error) {

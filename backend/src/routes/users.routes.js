@@ -112,7 +112,7 @@ router.post("/login", loginLimiter, async (req, res) => {
 
 	try {
 		const result = await pool.query(
-			`SELECT id, name, email, password_hash, email_verified, is_active
+			`SELECT id, name, email, password_hash, email_verified, is_active, token_version
              FROM users
              WHERE LOWER(email) = $1`,
 			[cleanEmail],
