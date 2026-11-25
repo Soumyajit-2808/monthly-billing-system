@@ -1,24 +1,54 @@
 const TOKEN_KEY = 'mbs_auth_token';
 const USER_KEY = 'mbs_user_data';
 
+// Module-level in-memory token cache to ensure resilience against localStorage failures
+let inMemoryToken = undefined;
+
+/**
+ * Retrieves the current authentication token.
+ * Prefers the active in-memory token if initialized, falling back to persistent localStorage.
+ * Ensures the session token is preserved even if localStorage is restricted or throws.
+ */
 export const getAuthToken = () => {
+  if (inMemoryToken !== undefined) {
+    return inMemoryToken;
+  }
   try {
-    return localStorage.getItem(TOKEN_KEY);
+    const stored = localStorage.getItem(TOKEN_KEY);
+    inMemoryToken = stored || null;
+    return inMemoryToken;
   } catch {
+    inMemoryToken = null;
     return null;
   }
 };
 
+/**
+ * Sets the active authentication token.
+ * Updates the in-memory token cache immediately, then attempts to persist to localStorage.
+ * Returns true if persisted to localStorage successfully, or false if localStorage threw.
+ * This guarantees the active session is never lost when storage is full or restricted.
+ */
 export const setAuthToken = (token) => {
+  inMemoryToken = token || null;
   try {
     if (token) {
       localStorage.setItem(TOKEN_KEY, token);
     } else {
       localStorage.removeItem(TOKEN_KEY);
     }
+    return true;
   } catch (err) {
-    console.error('Failed to save auth token:', err);
+    console.warn('Failed to save auth token to localStorage:', err);
+    return false;
   }
+};
+
+/**
+ * Resets the in-memory token cache to uninitialized state (used for testing reload scenarios).
+ */
+export const _resetInMemoryTokenForTesting = () => {
+  inMemoryToken = undefined;
 };
 
 export const getStoredUser = () => {
@@ -43,6 +73,7 @@ export const setStoredUser = (user) => {
 };
 
 export const clearAuthSession = () => {
+  inMemoryToken = null;
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
@@ -127,11 +158,13 @@ export async function apiClient(endpoint, options = {}) {
   if (!response.ok) {
     if (response.status === 401) {
       // Notify application of session expiration for graceful logout
-      window.dispatchEvent(
-        new CustomEvent('auth:expired', {
-          detail: { endpoint: url, message: data?.message || 'Session expired. Please log in again.' },
-        })
-      );
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(
+          new CustomEvent('auth:expired', {
+            detail: { endpoint: url, message: data?.message || 'Session expired. Please log in again.' },
+          })
+        );
+      }
     }
 
     const errorMessage =

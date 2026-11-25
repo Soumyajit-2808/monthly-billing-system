@@ -276,6 +276,21 @@ export const en = {
   reset_rate_limit_error: 'Too many password reset confirmation attempts. Please try again later.',
   reset_token_missing_error: 'No reset token was found in the link. Please verify your reset link.',
 
+  // Authenticated Password Change Section
+  pwd_change_title: 'Change Password',
+  pwd_change_subtitle: 'Update your login password to keep your account secure.',
+  pwd_change_current: 'Current Password',
+  pwd_change_new: 'New Password',
+  pwd_change_confirm: 'Confirm New Password',
+  pwd_change_btn_submit: 'Change Password',
+  pwd_change_submitting: 'Changing Password...',
+  pwd_change_success: 'Password changed successfully.',
+  pwd_change_err_current_required: 'Current password is required',
+  pwd_change_err_current_incorrect: 'Current password is incorrect',
+  pwd_change_err_same: 'New password must be different from current password',
+  pwd_change_rate_limit: 'Too many password change attempts. Please try again later.',
+  pwd_change_warning_storage_unavailable: 'Warning: Unable to save session to local storage. Your password was changed, but you will need to log in again if you reload or leave this page.',
+
   // Generic & Validation Messages
   val_invalid_number: 'Please enter a valid number',
   val_required: 'This field is required',

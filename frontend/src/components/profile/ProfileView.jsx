@@ -4,6 +4,7 @@ import { useLocale } from '../../context/LocaleContext';
 import { AlertBanner } from '../layout/AlertBanner';
 import { DocumentUploadSection } from './DocumentUploadSection';
 import { OcrReviewModal } from './OcrReviewModal';
+import { ChangePasswordSection } from './ChangePasswordSection';
 import { Building2, MapPin, Save, RotateCcw, LogIn, CheckCircle2 } from 'lucide-react';
 
 export const ProfileView = ({ onOpenAuthModal }) => {
@@ -181,7 +182,8 @@ export const ProfileView = ({ onOpenAuthModal }) => {
   }
 
   return (
-    <div className="card" style={{ maxWidth: '1000px', margin: '0 auto' }}>
+    <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
+      <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--color-card-border)', paddingBottom: '1rem' }}>
         <div>
           <h2 className="card-title">{t('profile_title')}</h2>
@@ -371,6 +373,10 @@ export const ProfileView = ({ onOpenAuthModal }) => {
           </div>
         </form>
       )}
+      </div>
+
+      {/* Authenticated Self-Service Password Change Section */}
+      <ChangePasswordSection />
 
       {/* OCR Human Review Modal */}
       <OcrReviewModal

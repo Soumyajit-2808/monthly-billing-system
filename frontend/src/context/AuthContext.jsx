@@ -46,6 +46,18 @@ export const AuthProvider = ({ children }) => {
     setProfile(null);
   }, []);
 
+  /**
+   * Updates the authentication session with a fresh JWT token (e.g., after password change)
+   * without clearing the user data or forcing a logout.
+   * Returns true if persisted to storage, or false if storage persistence failed.
+   */
+  const updateToken = useCallback((newToken) => {
+    if (!newToken) return false;
+    const persisted = setAuthToken(newToken);
+    setTokenState(newToken);
+    return persisted;
+  }, []);
+
   // Restore and verify session on initial load
   useEffect(() => {
     const handleAuthExpired = (event) => {
@@ -87,6 +99,7 @@ export const AuthProvider = ({ children }) => {
     setAuthNotice,
     login,
     logout,
+    updateToken,
     fetchProfile,
     updateProfileData,
   };

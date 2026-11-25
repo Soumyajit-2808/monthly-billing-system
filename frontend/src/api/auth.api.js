@@ -71,4 +71,15 @@ export const authApi = {
       body: JSON.stringify({ token, newPassword, confirmPassword }),
     });
   },
+
+  /**
+   * Change password for the currently authenticated user.
+   * Authenticated endpoint: POST /api/users/change-password
+   */
+  async changePassword({ currentPassword, newPassword, confirmPassword }) {
+    return apiClient('/api/users/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+    });
+  },
 };

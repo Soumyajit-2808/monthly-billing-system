@@ -276,6 +276,21 @@ export const bn = {
   reset_rate_limit_error: 'অতিরিক্ত প্রচেষ্টার কারণে সাময়িকভাবে বন্ধ করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন।',
   reset_token_missing_error: 'লিঙ্কে কোনো রিসেট টোকেন পাওয়া যায়নি। অনুগ্রহ করে আপনার লিঙ্কটি পরীক্ষা করুন।',
 
+  // Authenticated Password Change Section
+  pwd_change_title: 'পাসওয়ার্ড পরিবর্তন',
+  pwd_change_subtitle: 'আপনার অ্যাকাউন্ট সুরক্ষিত রাখতে লগইন পাসওয়ার্ড পরিবর্তন করুন।',
+  pwd_change_current: 'বর্তমান পাসওয়ার্ড',
+  pwd_change_new: 'নতুন পাসওয়ার্ড',
+  pwd_change_confirm: 'নতুন পাসওয়ার্ড নিশ্চিত করুন',
+  pwd_change_btn_submit: 'পাসওয়ার্ড পরিবর্তন করুন',
+  pwd_change_submitting: 'পাসওয়ার্ড পরিবর্তন হচ্ছে...',
+  pwd_change_success: 'পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে।',
+  pwd_change_err_current_required: 'বর্তমান পাসওয়ার্ড প্রদান করা আবশ্যক',
+  pwd_change_err_current_incorrect: 'বর্তমান পাসওয়ার্ডটি ভুল',
+  pwd_change_err_same: 'নতুন পাসওয়ার্ডটি বর্তমান পাসওয়ার্ডের থেকে ভিন্ন হতে হবে',
+  pwd_change_rate_limit: 'অতিরিক্ত প্রচেষ্টার কারণে সাময়িকভাবে বন্ধ করা হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।',
+  pwd_change_warning_storage_unavailable: 'সতর্কতা: লোকাল স্টোরেজে সেশন সংরক্ষণ করা যায়নি। আপনার পাসওয়ার্ড পরিবর্তিত হয়েছে, তবে পৃষ্ঠা রিফ্রেশ বা বন্ধ করলে পুনরায় লগইন করতে হবে।',
+
   // Generic & Validation Messages
   val_invalid_number: 'সঠিক সংখ্যা প্রদান করুন',
   val_required: 'এই ঘরটি পূরণ করা আবশ্যক',
