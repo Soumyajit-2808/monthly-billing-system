@@ -1,20 +1,28 @@
 const express = require("express");
 const bcrypt = require("bcrypt");
 const validator = require("validator");
-const pool = require("../../db");
+const defaultPool = require("../../db");
 const { generateOtp } = require("../utils/otp");
 const { sendVerificationOtp } = require("../services/email.service");
 const { generateToken } = require("../utils/jwt");
-const { authenticateToken, requireActiveUser } = require("../middleware/auth.middleware");
+const {
+	authenticateToken,
+	requireActiveUser: defaultRequireActiveUser,
+	createRequireActiveUser,
+} = require("../middleware/auth.middleware");
 const { redactSensitiveData } = require("../utils/sanitizer");
 const {
 	loginLimiter,
 	registerLimiter,
 	verifyOtpLimiter,
 	resendOtpLimiter,
+	passwordChangeLimiter,
 } = require("../middleware/rate-limit.middleware");
 
-const router = express.Router();
+function createUsersRouter(dbPool = defaultPool) {
+	const router = express.Router();
+	const requireActiveUser = createRequireActiveUser(dbPool);
+	const pool = dbPool;
 
 router.post("/register", registerLimiter, async (req, res) => {
 	const { name, email, password } = req.body;
@@ -570,4 +578,172 @@ router.put("/profile", authenticateToken, requireActiveUser, async (req, res) =>
 	}
 });
 
-module.exports = router;
+	// =========================================================================
+	// AUTHENTICATED PASSWORD CHANGE (POST /change-password)
+	// =========================================================================
+	router.post(
+		"/change-password",
+		passwordChangeLimiter,
+		authenticateToken,
+		requireActiveUser,
+		async (req, res) => {
+			const { currentPassword, newPassword, confirmPassword } = req.body || {};
+
+			if (!currentPassword || !newPassword || !confirmPassword) {
+				return res.status(400).json({
+					status: "error",
+					message: "Current password, new password, and confirm password are required",
+				});
+			}
+
+			if (
+				typeof currentPassword !== "string" ||
+				typeof newPassword !== "string" ||
+				typeof confirmPassword !== "string"
+			) {
+				return res.status(400).json({
+					status: "error",
+					message: "Password fields must be strings",
+				});
+			}
+
+			if (newPassword !== confirmPassword) {
+				return res.status(400).json({
+					status: "error",
+					message: "New password and confirm password do not match",
+				});
+			}
+
+			if (newPassword.length < 8) {
+				return res.status(400).json({
+					status: "error",
+					message: "Password must be at least 8 characters long",
+				});
+			}
+
+			if (currentPassword === newPassword) {
+				return res.status(400).json({
+					status: "error",
+					message: "New password must be different from current password",
+				});
+			}
+
+			let client;
+			try {
+				client = await dbPool.connect();
+				await client.query("BEGIN");
+
+				// 1. Lock user row inside transaction
+				const userRes = await client.query(
+					`SELECT id, email, password_hash, is_active, token_version
+					 FROM public.users
+					 WHERE id = $1
+					 FOR UPDATE`,
+					[req.user.userId],
+				);
+
+				if (userRes.rows.length === 0) {
+					await client.query("ROLLBACK");
+					return res.status(403).json({
+						status: "error",
+						message: "Account is inactive",
+					});
+				}
+
+				const user = userRes.rows[0];
+
+				if (user.is_active !== true) {
+					await client.query("ROLLBACK");
+					return res.status(403).json({
+						status: "error",
+						message: "Account is inactive",
+					});
+				}
+
+				// 2. Verify current password with bcrypt
+				const isPasswordValid = await bcrypt.compare(currentPassword, user.password_hash);
+				if (!isPasswordValid) {
+					await client.query("ROLLBACK");
+					return res.status(401).json({
+						status: "error",
+						message: "Current password is incorrect",
+					});
+				}
+
+				// 3. Hash new password with bcrypt (cost factor 12)
+				const newPasswordHash = await bcrypt.hash(newPassword, 12);
+
+				// 4. Atomic update and token_version increment
+				const updateRes = await client.query(
+					`UPDATE public.users
+					 SET password_hash = $1,
+					     password_changed_at = CURRENT_TIMESTAMP,
+					     token_version = token_version + 1
+					 WHERE id = $2
+					 RETURNING id, email, token_version`,
+					[newPasswordHash, user.id],
+				);
+
+				const updatedUser = updateRes.rows[0];
+
+				// 5. Record immutable audit log event
+				await client.query(
+					`INSERT INTO public.admin_audit_log (
+						actor_user_id,
+						actor_attribution_type,
+						operation,
+						target_user_id,
+						old_data,
+						new_data,
+						reason
+					) VALUES (
+						$1,
+						'APPLICATION',
+						'USER_PASSWORD_CHANGE',
+						$1,
+						'{}'::jsonb,
+						jsonb_build_object('password_changed_at', CURRENT_TIMESTAMP),
+						'User self-service password update'
+					)`,
+					[user.id],
+				);
+
+				await client.query("COMMIT");
+
+				// 6. Issue fresh JWT containing incremented tokenVersion
+				const token = generateToken(updatedUser);
+
+				return res.status(200).json({
+					status: "ok",
+					message: "Password changed successfully",
+					token,
+				});
+			} catch (error) {
+				if (client) {
+					try {
+						await client.query("ROLLBACK");
+					} catch (rbError) {
+						// Suppress secondary rollback error
+					}
+				}
+				console.error("Password change failed:", redactSensitiveData(error.message));
+				return res.status(500).json({
+					status: "error",
+					message: "Failed to change password",
+				});
+			} finally {
+				if (client) {
+					client.release();
+				}
+			}
+		},
+	);
+
+	return router;
+}
+
+const defaultUsersRouter = createUsersRouter(defaultPool);
+defaultUsersRouter.createUsersRouter = createUsersRouter;
+
+module.exports = defaultUsersRouter;
+module.exports.createUsersRouter = createUsersRouter;
