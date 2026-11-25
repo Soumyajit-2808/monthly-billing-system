@@ -1,4 +1,5 @@
 const express = require("express");
+const crypto = require("node:crypto");
 const bcrypt = require("bcrypt");
 const validator = require("validator");
 const defaultPool = require("../../db");
@@ -17,6 +18,7 @@ const {
 	verifyOtpLimiter,
 	resendOtpLimiter,
 	passwordChangeLimiter,
+	passwordResetConfirmLimiter,
 } = require("../middleware/rate-limit.middleware");
 
 function createUsersRouter(dbPool = defaultPool) {
@@ -730,6 +732,165 @@ router.put("/profile", authenticateToken, requireActiveUser, async (req, res) =>
 				return res.status(500).json({
 					status: "error",
 					message: "Failed to change password",
+				});
+			} finally {
+				if (client) {
+					client.release();
+				}
+			}
+		},
+	);
+
+	// =========================================================================
+	// PASSWORD RESET CONFIRMATION (POST /reset-password/confirm)
+	// =========================================================================
+	router.post(
+		"/reset-password/confirm",
+		passwordResetConfirmLimiter,
+		async (req, res) => {
+			const { token, newPassword, confirmPassword } = req.body || {};
+
+			if (!token || !newPassword) {
+				return res.status(400).json({
+					status: "error",
+					message: "Reset token and new password are required",
+				});
+			}
+
+			if (typeof token !== "string" || typeof newPassword !== "string") {
+				return res.status(400).json({
+					status: "error",
+					message: "Token and password fields must be strings",
+				});
+			}
+
+			const cleanToken = token.trim();
+			if (cleanToken.length === 0) {
+				return res.status(400).json({
+					status: "error",
+					message: "Reset token cannot be empty",
+				});
+			}
+
+			if (newPassword.length < 8) {
+				return res.status(400).json({
+					status: "error",
+					message: "New password must be at least 8 characters long",
+				});
+			}
+
+			if (confirmPassword !== undefined && (typeof confirmPassword !== "string" || newPassword !== confirmPassword)) {
+				return res.status(400).json({
+					status: "error",
+					message: "New password and confirmation do not match",
+				});
+			}
+
+			const tokenHash = crypto.createHash("sha256").update(cleanToken).digest("hex");
+
+			let client;
+			try {
+				client = await pool.connect();
+				await client.query("BEGIN");
+
+				// 1. Look up and lock matching user row
+				const userRes = await client.query(
+					`SELECT id, email, is_active, password_reset_expires_at, token_version
+					 FROM public.users
+					 WHERE password_reset_token_hash = $1
+					 FOR UPDATE`,
+					[tokenHash],
+				);
+
+				if (userRes.rows.length === 0) {
+					await client.query("ROLLBACK");
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid or expired password reset link",
+					});
+				}
+
+				const user = userRes.rows[0];
+
+				// 2. Expiry check
+				if (!user.password_reset_expires_at || new Date(user.password_reset_expires_at) <= new Date()) {
+					await client.query("ROLLBACK");
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid or expired password reset link",
+					});
+				}
+
+				// 3. Inactive account check (Milestone 8E-4 contract: HTTP 403)
+				if (user.is_active !== true) {
+					await client.query("ROLLBACK");
+					return res.status(403).json({
+						status: "error",
+						message: "Account is inactive",
+					});
+				}
+
+				// 4. Hash new password with bcrypt (cost factor 12)
+				const passwordHash = await bcrypt.hash(newPassword, 12);
+
+				// 5. Atomic update: password, clear reset token & expiry, increment token_version, password_changed_at
+				await client.query(
+					`UPDATE public.users
+					 SET password_hash = $1,
+					     password_reset_token_hash = NULL,
+					     password_reset_expires_at = NULL,
+					     password_changed_at = CURRENT_TIMESTAMP,
+					     token_version = token_version + 1
+					 WHERE id = $2`,
+					[passwordHash, user.id],
+				);
+
+				// 6. Record immutable audit log event inside transaction
+				const metadata = {
+					ip: req.ip,
+					userAgent: req.get("user-agent") || null,
+					endpoint: req.originalUrl,
+				};
+
+				await client.query(
+					`INSERT INTO public.admin_audit_log (
+						actor_user_id,
+						actor_attribution_type,
+						operation,
+						target_user_id,
+						old_data,
+						new_data,
+						reason,
+						metadata
+					) VALUES ($1, 'APPLICATION', $2, $3, NULL, $4, $5, $6)`,
+					[
+						user.id,
+						"USER_PASSWORD_RESET_COMPLETED",
+						user.id,
+						JSON.stringify({ password_changed_at: new Date().toISOString() }),
+						"Password reset completed via token confirmation",
+						JSON.stringify(metadata),
+					],
+				);
+
+				await client.query("COMMIT");
+
+				return res.status(200).json({
+					status: "ok",
+					message: "Password has been reset successfully. Please log in with your new password.",
+				});
+			} catch (error) {
+				if (client) {
+					try {
+						await client.query("ROLLBACK");
+					} catch {
+						// Suppress secondary rollback error
+					}
+				}
+				console.error("Password reset confirmation failed:", redactSensitiveData(error.message));
+				return res.status(500).json({
+					status: "error",
+					message: "Failed to reset password",
 				});
 			} finally {
 				if (client) {

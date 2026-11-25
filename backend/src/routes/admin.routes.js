@@ -1,9 +1,11 @@
 const express = require("express");
+const crypto = require("node:crypto");
 const defaultPool = require("../../db");
 const { authenticateToken, createRequireAdmin, requireAdmin: defaultRequireAdmin } = require("../middleware/auth.middleware");
 const { acquireMonthLock, acquireRoleMutationLock } = require("../utils/month-lock");
 const { handleDatabaseError } = require("../utils/db-error-handler");
 const { escapeSqlWildcards, redactSensitiveData } = require("../utils/sanitizer");
+const { sendPasswordResetEmail: defaultSendPasswordResetEmail } = require("../services/email.service");
 
 const HEADCOUNT_FIELDS = [
 	"pregnant_mothers",
@@ -32,14 +34,17 @@ const PROHIBITED_CORRECTION_FIELDS = [
 ];
 
 /**
- * Creates the administrative router with configurable database pool.
+ * Creates the administrative router with configurable database pool and services.
  *
  * @param {import('pg').Pool} dbPool
+ * @param {object} [options]
+ * @param {Function} [options.sendPasswordResetEmail]
  * @returns {import('express').Router}
  */
-function createAdminRouter(dbPool = defaultPool) {
+function createAdminRouter(dbPool = defaultPool, options = {}) {
 	const router = express.Router();
 	const requireAdminMiddleware = dbPool === defaultPool ? defaultRequireAdmin : createRequireAdmin(dbPool);
+	const sendResetEmail = (options && options.sendPasswordResetEmail) || defaultSendPasswordResetEmail;
 
 	router.use(authenticateToken);
 	router.use(requireAdminMiddleware);
@@ -902,7 +907,229 @@ function createAdminRouter(dbPool = defaultPool) {
 	});
 
 	// =========================================================================
-	// 6. ADMINISTRATIVE AUDIT LOG QUERY (GET /audit-logs)
+	// 6. ADMINISTRATIVE PASSWORD RESET TRIGGER (POST /users/:userId/reset-password)
+	// =========================================================================
+	router.post("/users/:userId/reset-password", async (req, res) => {
+		const targetUserId = Number(req.params.userId);
+		if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+			return res.status(400).json({ status: "error", message: "Invalid user ID" });
+		}
+
+		const reason = typeof req.body.reason === "string" ? req.body.reason.trim() : "";
+		if (reason.length < 10) {
+			return res.status(400).json({
+				status: "error",
+				message: "Administrative reason is required (minimum 10 characters)",
+			});
+		}
+
+		const actorId = req.user && req.user.userId;
+		if (actorId === targetUserId) {
+			return res.status(400).json({
+				status: "error",
+				message: "Administrators cannot reset their own password via administrative reset",
+			});
+		}
+
+		let client;
+		let targetUser;
+		let rawToken;
+		let tokenHash;
+		let expiresAt;
+
+		// ---------------------------------------------------------------------
+		// PHASE 1: DATABASE TRANSACTION (Row lock, Token Commit, Request Audit)
+		// ---------------------------------------------------------------------
+		try {
+			client = await dbPool.connect();
+			await client.query("BEGIN");
+
+			// Step 1: Revalidate actor inside transaction with FOR SHARE
+			const actorRes = await client.query(
+				"SELECT id, role, is_active FROM public.users WHERE id = $1 FOR SHARE",
+				[actorId],
+			);
+			if (actorRes.rows.length === 0 || !actorRes.rows[0].is_active || actorRes.rows[0].role !== "ADMIN") {
+				await client.query("ROLLBACK");
+				return res.status(403).json({
+					status: "error",
+					message: "UNAUTHORIZED_ACTOR: Actor is not an active administrator inside transaction",
+				});
+			}
+
+			// Step 2: Target user row FOR UPDATE
+			const targetRes = await client.query(
+				"SELECT id, name, email, is_active FROM public.users WHERE id = $1 FOR UPDATE",
+				[targetUserId],
+			);
+			if (targetRes.rows.length === 0) {
+				await client.query("ROLLBACK");
+				return res.status(404).json({
+					status: "error",
+					message: "Target user not found",
+				});
+			}
+			targetUser = targetRes.rows[0];
+
+			// Step 3: Inactive target account check
+			if (targetUser.is_active !== true) {
+				await client.query("ROLLBACK");
+				return res.status(400).json({
+					status: "error",
+					message: "Cannot initiate password reset for an inactive account. Please reactivate the account first.",
+				});
+			}
+
+			// Step 4: Cryptographically secure token generation
+			rawToken = crypto.randomBytes(32).toString("hex");
+			tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+			expiresAt = new Date(Date.now() + 60 * 60 * 1000); // exactly 1 hour
+
+			// Step 5: Store token hash and expiry WITHOUT incrementing token_version
+			await client.query(
+				`UPDATE public.users
+				 SET password_reset_token_hash = $1,
+				     password_reset_expires_at = $2
+				 WHERE id = $3`,
+				[tokenHash, expiresAt, targetUserId],
+			);
+
+			// Step 6: Insert audit log event for reset initiation
+			const metadata = {
+				ip: req.ip,
+				userAgent: req.get("user-agent") || null,
+				endpoint: req.originalUrl,
+			};
+
+			await client.query(
+				`INSERT INTO public.admin_audit_log (
+					actor_user_id,
+					actor_attribution_type,
+					operation,
+					target_user_id,
+					old_data,
+					new_data,
+					reason,
+					metadata
+				) VALUES ($1, 'APPLICATION', $2, $3, NULL, $4, $5, $6)`,
+				[
+					actorId,
+					"ADMIN_PASSWORD_RESET_REQUEST",
+					targetUserId,
+					JSON.stringify({ reset_initiated: true, expires_at: expiresAt.toISOString() }),
+					reason,
+					JSON.stringify(metadata),
+				],
+			);
+
+			await client.query("COMMIT");
+		} catch (error) {
+			if (client) {
+				try {
+					await client.query("ROLLBACK");
+				} catch {
+					// Suppress rollback error
+				}
+			}
+			return handleDatabaseError(error, res);
+		} finally {
+			if (client) {
+				client.release();
+				client = null;
+			}
+		}
+
+		// ---------------------------------------------------------------------
+		// PHASE 2: OUT-OF-TRANSACTION EMAIL DISPATCH & DELIVERY AUDIT
+		// ---------------------------------------------------------------------
+		try {
+			await sendResetEmail(targetUser.email, rawToken, targetUser.name);
+
+			const metadata = {
+				ip: req.ip,
+				userAgent: req.get("user-agent") || null,
+				endpoint: req.originalUrl,
+			};
+
+			await dbPool.query(
+				`INSERT INTO public.admin_audit_log (
+					actor_user_id,
+					actor_attribution_type,
+					operation,
+					target_user_id,
+					old_data,
+					new_data,
+					reason,
+					metadata
+				) VALUES ($1, 'APPLICATION', $2, $3, NULL, $4, $5, $6)`,
+				[
+					actorId,
+					"ADMIN_PASSWORD_RESET_EMAIL_DELIVERED",
+					targetUserId,
+					JSON.stringify({ delivered_at: new Date().toISOString() }),
+					"Reset notification delivered to user email",
+					JSON.stringify(metadata),
+				],
+			);
+
+			return res.status(200).json({
+				status: "ok",
+				message: "Password reset link sent to user email",
+			});
+		} catch (emailErr) {
+			console.error("Password reset email delivery failure:", redactSensitiveData(emailErr.message));
+
+			// -----------------------------------------------------------------
+			// PHASE 3: EXACT-TOKEN CONDITIONAL COMPENSATION
+			// -----------------------------------------------------------------
+			try {
+				await dbPool.query(
+					`UPDATE public.users
+					 SET password_reset_token_hash = NULL,
+					     password_reset_expires_at = NULL
+					 WHERE id = $1 AND password_reset_token_hash = $2`,
+					[targetUserId, tokenHash],
+				);
+
+				const metadata = {
+					ip: req.ip,
+					userAgent: req.get("user-agent") || null,
+					endpoint: req.originalUrl,
+				};
+
+				await dbPool.query(
+					`INSERT INTO public.admin_audit_log (
+						actor_user_id,
+						actor_attribution_type,
+						operation,
+						target_user_id,
+						old_data,
+						new_data,
+						reason,
+						metadata
+					) VALUES ($1, 'APPLICATION', $2, $3, NULL, $4, $5, $6)`,
+					[
+						actorId,
+						"ADMIN_PASSWORD_RESET_EMAIL_FAILED",
+						targetUserId,
+						JSON.stringify({ error: redactSensitiveData(emailErr.message || "Email delivery failed") }),
+						"Email delivery failed; reset link invalidated",
+						JSON.stringify(metadata),
+					],
+				);
+			} catch (compErr) {
+				console.error("Compensating invalidation failure:", redactSensitiveData(compErr.message));
+			}
+
+			return res.status(502).json({
+				status: "error",
+				message: "Failed to deliver password reset email. The generated reset link was safely invalidated. Please verify email configuration and try again.",
+			});
+		}
+	});
+
+	// =========================================================================
+	// 7. ADMINISTRATIVE AUDIT LOG QUERY (GET /audit-logs)
 	// =========================================================================
 	router.get("/audit-logs", async (req, res) => {
 		try {

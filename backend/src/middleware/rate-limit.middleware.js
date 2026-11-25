@@ -84,6 +84,18 @@ const passwordChangeLimiter = rateLimit({
 	handler: createRateLimitHandler("Too many password change attempts. Please try again after 15 minutes."),
 });
 
+// 7. Password Reset Confirm Limiter: 5 attempts per 15 minutes per IP
+const passwordResetConfirmLimiter = rateLimit({
+	windowMs: 15 * 60 * 1000,
+	max: process.env.RATE_LIMIT_PASSWORD_RESET_CONFIRM_MAX
+		? parseInt(process.env.RATE_LIMIT_PASSWORD_RESET_CONFIRM_MAX, 10)
+		: 5,
+	standardHeaders: true,
+	legacyHeaders: false,
+	message: "Too many password reset attempts. Please try again after 15 minutes.",
+	handler: createRateLimitHandler("Too many password reset attempts. Please try again after 15 minutes."),
+});
+
 module.exports = {
 	loginLimiter,
 	registerLimiter,
@@ -91,4 +103,5 @@ module.exports = {
 	resendOtpLimiter,
 	guestSummaryLimiter,
 	passwordChangeLimiter,
+	passwordResetConfirmLimiter,
 };
