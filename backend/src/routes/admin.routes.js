@@ -3,6 +3,7 @@ const defaultPool = require("../../db");
 const { authenticateToken, createRequireAdmin, requireAdmin: defaultRequireAdmin } = require("../middleware/auth.middleware");
 const { acquireMonthLock, acquireRoleMutationLock } = require("../utils/month-lock");
 const { handleDatabaseError } = require("../utils/db-error-handler");
+const { escapeSqlWildcards, redactSensitiveData } = require("../utils/sanitizer");
 
 const HEADCOUNT_FIELDS = [
 	"pregnant_mothers",
@@ -436,7 +437,232 @@ function createAdminRouter(dbPool = defaultPool) {
 	});
 
 	// =========================================================================
-	// 3. USER ROLE GOVERNANCE (PATCH /users/:userId/role)
+	// 3. ADMINISTRATIVE USER LISTING & SEARCH (GET /users)
+	// =========================================================================
+	router.get("/users", async (req, res) => {
+		try {
+			// 1. Pagination validation
+			let page = 1;
+			if (req.query.page !== undefined) {
+				const parsedPage = Number(req.query.page);
+				if (!Number.isInteger(parsedPage) || parsedPage < 1) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid page parameter. Must be an integer >= 1",
+					});
+				}
+				page = parsedPage;
+			}
+
+			let limit = 20;
+			if (req.query.limit !== undefined) {
+				const parsedLimit = Number(req.query.limit);
+				if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid limit parameter. Must be an integer between 1 and 100",
+					});
+				}
+				limit = parsedLimit;
+			}
+
+			// 2. Role filter validation
+			let roleFilter = null;
+			if (req.query.role !== undefined) {
+				const rawRole = typeof req.query.role === "string" ? req.query.role.trim().toUpperCase() : "";
+				if (rawRole !== "WORKER" && rawRole !== "ADMIN") {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid role parameter. Allowed values: WORKER, ADMIN",
+					});
+				}
+				roleFilter = rawRole;
+			}
+
+			// 3. Active status filter validation
+			let isActiveFilter = null;
+			if (req.query.is_active !== undefined) {
+				const rawActive = typeof req.query.is_active === "string" ? req.query.is_active.trim().toLowerCase() : "";
+				if (rawActive !== "true" && rawActive !== "false") {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid is_active parameter. Allowed values: true, false",
+					});
+				}
+				isActiveFilter = rawActive === "true";
+			}
+
+			// 4. Search query validation & wildcard escaping
+			let searchPattern = null;
+			if (req.query.q !== undefined) {
+				if (typeof req.query.q !== "string") {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid search query parameter",
+					});
+				}
+				const rawQ = req.query.q.trim();
+				if (rawQ.length > 100) {
+					return res.status(400).json({
+						status: "error",
+						message: "Search query exceeds maximum length of 100 characters",
+					});
+				}
+				if (rawQ.length > 0) {
+					searchPattern = `%${escapeSqlWildcards(rawQ)}%`;
+				}
+			}
+
+			// 5. Deterministic sorting validation
+			const ALLOWED_SORT_COLUMNS = {
+				id: "u.id",
+				created_at: "u.created_at",
+				name: "u.name",
+				email: "u.email",
+				role: "u.role",
+				is_active: "u.is_active",
+			};
+
+			let sortByCol = "u.id";
+			let sortOrderDir = "DESC";
+
+			if (req.query.sortBy !== undefined) {
+				const rawSortBy = typeof req.query.sortBy === "string" ? req.query.sortBy.trim().toLowerCase() : "";
+				if (!ALLOWED_SORT_COLUMNS[rawSortBy]) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid sortBy parameter. Allowed values: id, created_at, name, email, role, is_active",
+					});
+				}
+				sortByCol = ALLOWED_SORT_COLUMNS[rawSortBy];
+			}
+
+			if (req.query.sortOrder !== undefined) {
+				const rawOrder = typeof req.query.sortOrder === "string" ? req.query.sortOrder.trim().toUpperCase() : "";
+				if (rawOrder !== "ASC" && rawOrder !== "DESC") {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid sortOrder parameter. Allowed values: ASC, DESC",
+					});
+				}
+				sortOrderDir = rawOrder;
+			}
+
+			const orderSql = sortByCol === "u.id"
+				? `u.id ${sortOrderDir}`
+				: `${sortByCol} ${sortOrderDir}, u.id DESC`;
+
+			// 6. Build parameterized WHERE clauses
+			const whereClauses = [];
+			const queryParams = [];
+
+			if (roleFilter !== null) {
+				queryParams.push(roleFilter);
+				whereClauses.push(`u.role = $${queryParams.length}`);
+			}
+
+			if (isActiveFilter !== null) {
+				queryParams.push(isActiveFilter);
+				whereClauses.push(`u.is_active = $${queryParams.length}`);
+			}
+
+			if (searchPattern !== null) {
+				queryParams.push(searchPattern);
+				const pIdx = queryParams.length;
+				whereClauses.push(
+					`(u.name ILIKE $${pIdx} OR u.email ILIKE $${pIdx} OR p.centre_name ILIKE $${pIdx} OR p.centre_no ILIKE $${pIdx})`
+				);
+			}
+
+			const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(" AND ")}` : "";
+
+			// 7. Execute count query for pagination metadata
+			const countQuery = `
+				SELECT COUNT(u.id)::int AS total
+				FROM public.users u
+				LEFT JOIN public.user_profiles p ON p.user_id = u.id
+				${whereSql}
+			`;
+			const countResult = await dbPool.query(countQuery, queryParams);
+			const total = countResult.rows[0]?.total || 0;
+
+			// 8. Execute paginated data query
+			const offset = (page - 1) * limit;
+			const dataParams = [...queryParams];
+			dataParams.push(limit);
+			const limitIdx = dataParams.length;
+			dataParams.push(offset);
+			const offsetIdx = dataParams.length;
+
+			const dataQuery = `
+				SELECT
+					u.id,
+					u.name,
+					u.email,
+					u.role,
+					u.is_active,
+					u.email_verified,
+					u.created_at,
+					u.password_changed_at,
+					p.centre_name,
+					p.centre_no,
+					p.awc_code,
+					p.project_name,
+					p.district
+				FROM public.users u
+				LEFT JOIN public.user_profiles p ON p.user_id = u.id
+				${whereSql}
+				ORDER BY ${orderSql}
+				LIMIT $${limitIdx} OFFSET $${offsetIdx}
+			`;
+			const dataResult = await dbPool.query(dataQuery, dataParams);
+
+			// 9. Map rows to safe response DTOs (strictly excluding credential material)
+			const users = dataResult.rows.map((row) => {
+				const hasProfile = row.centre_name !== null ||
+					row.centre_no !== null ||
+					row.awc_code !== null ||
+					row.project_name !== null ||
+					row.district !== null;
+
+				return {
+					id: row.id,
+					name: row.name,
+					email: row.email,
+					role: row.role,
+					is_active: row.is_active,
+					email_verified: row.email_verified,
+					created_at: row.created_at,
+					password_changed_at: row.password_changed_at,
+					profile: hasProfile ? {
+						centre_name: row.centre_name,
+						centre_no: row.centre_no,
+						awc_code: row.awc_code,
+						project_name: row.project_name,
+						district: row.district,
+					} : null,
+				};
+			});
+
+			return res.json({
+				status: "ok",
+				data: {
+					users,
+					pagination: {
+						total,
+						page,
+						limit,
+						totalPages: Math.ceil(total / limit),
+					},
+				},
+			});
+		} catch (error) {
+			return handleDatabaseError(error, res);
+		}
+	});
+
+	// =========================================================================
+	// 4. USER ROLE GOVERNANCE (PATCH /users/:userId/role)
 	// =========================================================================
 	router.patch("/users/:userId/role", async (req, res) => {
 		const targetUserId = Number(req.params.userId);
@@ -556,7 +782,7 @@ function createAdminRouter(dbPool = defaultPool) {
 	});
 
 	// =========================================================================
-	// 4. USER STATUS GOVERNANCE (PATCH /users/:userId/status)
+	// 5. USER STATUS GOVERNANCE (PATCH /users/:userId/status)
 	// =========================================================================
 	router.patch("/users/:userId/status", async (req, res) => {
 		const targetUserId = Number(req.params.userId);
@@ -672,6 +898,303 @@ function createAdminRouter(dbPool = defaultPool) {
 			return handleDatabaseError(error, res);
 		} finally {
 			client.release();
+		}
+	});
+
+	// =========================================================================
+	// 6. ADMINISTRATIVE AUDIT LOG QUERY (GET /audit-logs)
+	// =========================================================================
+	router.get("/audit-logs", async (req, res) => {
+		try {
+			// 1. Pagination validation
+			let page = 1;
+			if (req.query.page !== undefined) {
+				const parsedPage = Number(req.query.page);
+				if (!Number.isInteger(parsedPage) || parsedPage < 1) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid page parameter. Must be an integer >= 1",
+					});
+				}
+				page = parsedPage;
+			}
+
+			let limit = 20;
+			if (req.query.limit !== undefined) {
+				const parsedLimit = Number(req.query.limit);
+				if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid limit parameter. Must be an integer between 1 and 100",
+					});
+				}
+				limit = parsedLimit;
+			}
+
+			// 2. Date range validation
+			let startDateFilter = null;
+			if (req.query.startDate !== undefined) {
+				if (typeof req.query.startDate !== "string" || req.query.startDate.trim() === "") {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid startDate parameter. Must be a valid ISO 8601 date string",
+					});
+				}
+				const parsedStart = new Date(req.query.startDate);
+				if (isNaN(parsedStart.getTime())) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid startDate parameter. Must be a valid ISO 8601 date string",
+					});
+				}
+				startDateFilter = parsedStart.toISOString();
+			}
+
+			let endDateFilter = null;
+			if (req.query.endDate !== undefined) {
+				if (typeof req.query.endDate !== "string" || req.query.endDate.trim() === "") {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid endDate parameter. Must be a valid ISO 8601 date string",
+					});
+				}
+				const parsedEnd = new Date(req.query.endDate);
+				if (isNaN(parsedEnd.getTime())) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid endDate parameter. Must be a valid ISO 8601 date string",
+					});
+				}
+				endDateFilter = parsedEnd.toISOString();
+			}
+
+			if (startDateFilter && endDateFilter && new Date(startDateFilter) > new Date(endDateFilter)) {
+				return res.status(400).json({
+					status: "error",
+					message: "startDate cannot be after endDate",
+				});
+			}
+
+			// 3. Actor ID filter validation
+			let actorIdFilter = null;
+			if (req.query.actorId !== undefined) {
+				const parsedActorId = Number(req.query.actorId);
+				if (!Number.isInteger(parsedActorId) || parsedActorId <= 0) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid actorId parameter. Must be a positive integer",
+					});
+				}
+				actorIdFilter = parsedActorId;
+			}
+
+			// 4. Target user ID filter validation
+			let targetUserIdFilter = null;
+			if (req.query.targetUserId !== undefined) {
+				const parsedTargetUserId = Number(req.query.targetUserId);
+				if (!Number.isInteger(parsedTargetUserId) || parsedTargetUserId <= 0) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid targetUserId parameter. Must be a positive integer",
+					});
+				}
+				targetUserIdFilter = parsedTargetUserId;
+			}
+
+			// 5. Operation filter validation
+			let operationFilter = null;
+			if (req.query.operation !== undefined) {
+				if (typeof req.query.operation !== "string" || req.query.operation.trim() === "") {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid operation parameter. Must be a non-empty string",
+					});
+				}
+				const trimmedOp = req.query.operation.trim();
+				if (trimmedOp.length > 60) {
+					return res.status(400).json({
+						status: "error",
+						message: "Operation parameter exceeds maximum length of 60 characters",
+					});
+				}
+				operationFilter = trimmedOp;
+			}
+
+			// 6. Month ID filter validation
+			let monthIdFilter = null;
+			if (req.query.monthId !== undefined) {
+				const parsedMonthId = Number(req.query.monthId);
+				if (!Number.isInteger(parsedMonthId) || parsedMonthId <= 0) {
+					return res.status(400).json({
+						status: "error",
+						message: "Invalid monthId parameter. Must be a positive integer",
+					});
+				}
+				monthIdFilter = parsedMonthId;
+			}
+
+			// 7. Build parameterized WHERE clauses
+			const whereClauses = [];
+			const queryParams = [];
+
+			if (startDateFilter !== null) {
+				queryParams.push(startDateFilter);
+				whereClauses.push(`a.created_at >= $${queryParams.length}`);
+			}
+
+			if (endDateFilter !== null) {
+				queryParams.push(endDateFilter);
+				whereClauses.push(`a.created_at <= $${queryParams.length}`);
+			}
+
+			if (actorIdFilter !== null) {
+				queryParams.push(actorIdFilter);
+				whereClauses.push(`a.actor_user_id = $${queryParams.length}`);
+			}
+
+			if (targetUserIdFilter !== null) {
+				queryParams.push(targetUserIdFilter);
+				whereClauses.push(`a.target_user_id = $${queryParams.length}`);
+			}
+
+			if (operationFilter !== null) {
+				queryParams.push(operationFilter);
+				whereClauses.push(`a.operation = $${queryParams.length}`);
+			}
+
+			if (monthIdFilter !== null) {
+				queryParams.push(monthIdFilter);
+				whereClauses.push(`a.month_id = $${queryParams.length}`);
+			}
+
+			const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(" AND ")}` : "";
+
+			// 8. Execute count query
+			const countQuery = `
+				SELECT COUNT(a.id)::int AS total
+				FROM public.admin_audit_log a
+				${whereSql}
+			`;
+			const countResult = await dbPool.query(countQuery, queryParams);
+			const total = countResult.rows[0]?.total || 0;
+
+			// 9. Execute paginated data query
+			const offset = (page - 1) * limit;
+			const dataParams = [...queryParams];
+			dataParams.push(limit);
+			const limitIdx = dataParams.length;
+			dataParams.push(offset);
+			const offsetIdx = dataParams.length;
+
+			const dataQuery = `
+				SELECT
+					a.id,
+					a.actor_user_id,
+					a.actor_attribution_type,
+					a.db_session_user,
+					a.operation,
+					a.target_user_id,
+					a.month_id,
+					a.daily_record_id,
+					a.old_data,
+					a.new_data,
+					a.reason,
+					a.created_at,
+					a.metadata,
+					u_actor.name AS actor_name,
+					u_actor.email AS actor_email,
+					u_target.name AS target_name,
+					u_target.email AS target_email
+				FROM public.admin_audit_log a
+				LEFT JOIN public.users u_actor ON u_actor.id = a.actor_user_id
+				LEFT JOIN public.users u_target ON u_target.id = a.target_user_id
+				${whereSql}
+				ORDER BY a.created_at DESC, a.id DESC
+				LIMIT $${limitIdx} OFFSET $${offsetIdx}
+			`;
+			const dataResult = await dbPool.query(dataQuery, dataParams);
+
+			// 10. Map rows to safe response DTOs
+			function safeParseJson(val) {
+				if (val === null || val === undefined) return null;
+				if (typeof val === "object") return val;
+				if (typeof val === "string") {
+					try {
+						return JSON.parse(val);
+					} catch {
+						return val;
+					}
+				}
+				return val;
+			}
+
+			const logs = dataResult.rows.map((row) => {
+				// Actor attribution
+				let actor;
+				if (row.actor_attribution_type === "APPLICATION") {
+					actor = {
+						id: row.actor_user_id !== null ? Number(row.actor_user_id) : null,
+						name: row.actor_name || null,
+						email: row.actor_email || null,
+						attribution_type: row.actor_attribution_type,
+					};
+				} else {
+					actor = {
+						id: null,
+						name: "System CLI",
+						email: null,
+						attribution_type: row.actor_attribution_type,
+					};
+				}
+
+				// Target user
+				let targetUser = null;
+				if (row.target_user_id !== null) {
+					targetUser = {
+						id: Number(row.target_user_id),
+						name: row.target_name || null,
+						email: row.target_email || null,
+					};
+				}
+
+				const rawOld = safeParseJson(row.old_data);
+				const rawNew = safeParseJson(row.new_data);
+				const rawMeta = safeParseJson(row.metadata);
+
+				const oldData = rawOld !== null ? redactSensitiveData(rawOld) : null;
+				const newData = rawNew !== null ? redactSensitiveData(rawNew) : null;
+				const metadata = rawMeta !== null && rawMeta !== undefined ? redactSensitiveData(rawMeta) : {};
+
+				return {
+					id: typeof row.id === "string" ? Number(row.id) : row.id,
+					actor,
+					db_session_user: row.db_session_user,
+					operation: row.operation,
+					target_user: targetUser,
+					month_id: row.month_id !== null ? Number(row.month_id) : null,
+					daily_record_id: row.daily_record_id !== null ? Number(row.daily_record_id) : null,
+					old_data: oldData,
+					new_data: newData,
+					reason: row.reason,
+					created_at: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+					metadata,
+				};
+			});
+
+			return res.json({
+				status: "ok",
+				data: {
+					logs,
+					pagination: {
+						total,
+						page,
+						limit,
+						totalPages: Math.ceil(total / limit),
+					},
+				},
+			});
+		} catch (error) {
+			return handleDatabaseError(error, res);
 		}
 	});
 

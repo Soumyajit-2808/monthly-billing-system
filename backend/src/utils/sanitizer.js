@@ -62,7 +62,19 @@ function redactSensitiveData(data, depth = 0) {
 	return sanitized;
 }
 
+/**
+ * Escapes PostgreSQL LIKE/ILIKE special pattern characters (%, _, \).
+ *
+ * @param {string} input
+ * @returns {string}
+ */
+function escapeSqlWildcards(input) {
+	if (typeof input !== "string") return "";
+	return input.replace(/[%_\\]/g, "\\$&").trim();
+}
+
 module.exports = {
 	redactSensitiveData,
 	isSensitiveKey,
+	escapeSqlWildcards,
 };
