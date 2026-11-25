@@ -1,18 +1,42 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from './context/AuthContext';
 import { useLocale } from './context/LocaleContext';
 import { Header } from './components/layout/Header';
 import { AlertBanner } from './components/layout/AlertBanner';
 import { AuthModal } from './components/auth/AuthModal';
+import { ResetPasswordConfirm } from './components/auth/ResetPasswordConfirm';
 import { ProfileView } from './components/profile/ProfileView';
 import { BillingWorkspace } from './components/billing/BillingWorkspace';
 import { InventoryLedgerView } from './components/inventory/InventoryLedgerView';
 import { HistoryView } from './components/history/HistoryView';
+import { parseResetPasswordUrl, cleanResetUrlFromHistory, navigateToRoot } from './utils/urlRouting';
 
 export function App() {
   const { isGuest, authNotice, setAuthNotice } = useAuth();
   const { t } = useLocale();
-  const [currentView, setCurrentView] = useState('billing');
+
+  // Detect /reset-password route and extract token from query string
+  const [resetToken, setResetToken] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const { isResetUrl, token } = parseResetPasswordUrl(window.location);
+      if (isResetUrl) {
+        cleanResetUrlFromHistory(window.history, window.location);
+        return token;
+      }
+    }
+    return null;
+  });
+
+  const [currentView, setCurrentView] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const { isResetUrl } = parseResetPasswordUrl(window.location);
+      if (isResetUrl) {
+        return 'reset-password';
+      }
+    }
+    return 'billing';
+  });
+
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   // Active month & year for navigation and history integration
@@ -21,9 +45,28 @@ export function App() {
   const [activeYear, setActiveYear] = useState(today.getFullYear());
   const [isBillingDirty, setIsBillingDirty] = useState(false);
 
+  // Synchronize browser history navigation (back/forward) for /reset-password
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      const { isResetUrl, token } = parseResetPasswordUrl(window.location);
+      if (isResetUrl) {
+        cleanResetUrlFromHistory(window.history, window.location);
+        setResetToken(token);
+        setCurrentView('reset-password');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   // Navigation tab change with unsaved changes protection
   const handleViewChange = (newView) => {
     if (newView === currentView) return;
+    if (currentView === 'reset-password') {
+      navigateToRoot(window.history);
+      setResetToken(null);
+    }
     if (isBillingDirty && currentView === 'billing') {
       const confirmLeave = window.confirm(t('unsaved_modal_desc'));
       if (!confirmLeave) return;
@@ -33,6 +76,10 @@ export function App() {
 
   // Open a saved month from History view
   const handleOpenMonthFromHistory = (month, year) => {
+    if (currentView === 'reset-password') {
+      navigateToRoot(window.history);
+      setResetToken(null);
+    }
     if (isBillingDirty && currentView === 'billing') {
       const confirmLeave = window.confirm(t('unsaved_modal_desc'));
       if (!confirmLeave) return;
@@ -101,6 +148,24 @@ export function App() {
 
         {currentView === 'profile' && (
           <ProfileView onOpenAuthModal={() => setShowAuthModal(true)} />
+        )}
+
+        {/* Password Reset Confirmation View */}
+        {currentView === 'reset-password' && (
+          <ResetPasswordConfirm
+            token={resetToken}
+            onSuccess={() => {
+              navigateToRoot(window.history);
+              setResetToken(null);
+              setCurrentView('billing');
+              setShowAuthModal(true);
+            }}
+            onNavigateHome={() => {
+              navigateToRoot(window.history);
+              setResetToken(null);
+              setCurrentView('billing');
+            }}
+          />
         )}
 
         {/* Authentication Modal (Login / Register / OTP Verification) */}

@@ -259,6 +259,23 @@ export const bn = {
   auth_password_show: 'পাসওয়ার্ড দেখুন',
   auth_password_hide: 'পাসওয়ার্ড লুকান',
 
+  // Password Reset Confirmation View
+  reset_title: 'পাসওয়ার্ড পরিবর্তন করুন',
+  reset_subtitle: 'আপনার অ্যাকাউন্টের জন্য একটি নতুন পাসওয়ার্ড প্রদান করুন।',
+  reset_new_password: 'নতুন পাসওয়ার্ড',
+  reset_confirm_password: 'নতুন পাসওয়ার্ড নিশ্চিত করুন',
+  reset_btn_submit: 'পাসওয়ার্ড সেট করুন',
+  reset_submitting: 'পাসওয়ার্ড পরিবর্তন হচ্ছে...',
+  reset_success_title: 'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে',
+  reset_success_desc: 'আপনার পাসওয়ার্ড সফলভাবে সেট হয়েছে। অনুগ্রহ করে নতুন পাসওয়ার্ড দিয়ে লগইন করুন।',
+  reset_btn_login: 'লগইন করুন',
+  reset_btn_back_home: 'অ্যাপ্লিকেশনে ফিরে যান',
+  reset_invalid_link_title: 'অবৈধ বা অনুপস্থিত রিসেট লিঙ্ক',
+  reset_invalid_link_desc: 'পাসওয়ার্ড রিসেট লিঙ্কটি অনুপস্থিত, মেয়াদোত্তীর্ণ বা অবৈধ। অনুগ্রহ করে অ্যাডমিনিস্ট্রেটরের সাথে যোগাযোগ করে নতুন লিঙ্ক গ্রহণ করুন।',
+  reset_account_inactive: 'অ্যাকাউন্টটি নিষ্ক্রিয় রয়েছে। অনুগ্রহ করে অ্যাডমিনিস্ট্রেটরের সাথে যোগাযোগ করুন।',
+  reset_rate_limit_error: 'অতিরিক্ত প্রচেষ্টার কারণে সাময়িকভাবে বন্ধ করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন।',
+  reset_token_missing_error: 'লিঙ্কে কোনো রিসেট টোকেন পাওয়া যায়নি। অনুগ্রহ করে আপনার লিঙ্কটি পরীক্ষা করুন।',
+
   // Generic & Validation Messages
   val_invalid_number: 'সঠিক সংখ্যা প্রদান করুন',
   val_required: 'এই ঘরটি পূরণ করা আবশ্যক',

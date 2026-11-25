@@ -259,6 +259,23 @@ export const en = {
   auth_password_show: 'Show password',
   auth_password_hide: 'Hide password',
 
+  // Password Reset Confirmation View
+  reset_title: 'Reset Account Password',
+  reset_subtitle: 'Enter your new password below to reset your account credentials.',
+  reset_new_password: 'New Password',
+  reset_confirm_password: 'Confirm New Password',
+  reset_btn_submit: 'Reset Password',
+  reset_submitting: 'Resetting Password...',
+  reset_success_title: 'Password Reset Successful',
+  reset_success_desc: 'Your password has been reset successfully. Please log in using your new credentials.',
+  reset_btn_login: 'Proceed to Login',
+  reset_btn_back_home: 'Back to Application',
+  reset_invalid_link_title: 'Invalid or Missing Reset Link',
+  reset_invalid_link_desc: 'The password reset link is missing, expired, or invalid. Please ask your administrator to initiate a new password reset.',
+  reset_account_inactive: 'Account is inactive. Please contact an administrator.',
+  reset_rate_limit_error: 'Too many password reset confirmation attempts. Please try again later.',
+  reset_token_missing_error: 'No reset token was found in the link. Please verify your reset link.',
+
   // Generic & Validation Messages
   val_invalid_number: 'Please enter a valid number',
   val_required: 'This field is required',

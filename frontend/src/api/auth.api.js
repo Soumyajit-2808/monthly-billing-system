@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient } from './client.js';
 
 export const authApi = {
   /**
@@ -58,6 +58,17 @@ export const authApi = {
     return apiClient('/api/users/reset-password', {
       method: 'POST',
       body: JSON.stringify({ email, otp, newPassword }),
+    });
+  },
+
+  /**
+   * Confirm password reset using the token from the email link.
+   * Public endpoint: POST /api/users/reset-password/confirm
+   */
+  async confirmPasswordReset({ token, newPassword, confirmPassword }) {
+    return apiClient('/api/users/reset-password/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ token, newPassword, confirmPassword }),
     });
   },
 };
