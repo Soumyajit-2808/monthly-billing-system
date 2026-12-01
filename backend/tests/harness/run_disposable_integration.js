@@ -60,11 +60,12 @@ const CANONICAL_MIGRATIONS = Object.freeze([
 	"013_account_lifecycle.sql",
 	"014_form2_rates_menu_group.sql",
 	"015_immutable_billing_rate_snapshot.sql",
+	"016_form2_rate_provenance.sql",
 ]);
 
 /**
- * Expected 15 base tables in schema public post-bootstrap and migration.
- * 8 baseline foundation tables + 7 migration/registry tables.
+ * Expected 16 base tables in schema public post-bootstrap and migration.
+ * 8 baseline foundation tables + 8 migration/registry tables.
  */
 const ALL_EXPECTED_TABLES = Object.freeze([
 	"users",
@@ -82,6 +83,7 @@ const ALL_EXPECTED_TABLES = Object.freeze([
 	"borrowed_stock_liabilities",
 	"audit_logs",
 	"admin_audit_log",
+	"form_2_rate_batches",
 ]);
 
 /**

@@ -1723,7 +1723,10 @@ test("8G-9A - 35. Migration 015 is registered, transaction-wrapper compliant, an
 	const idx14 = CANONICAL_MIGRATION_SEQUENCE.indexOf("014_form2_rates_menu_group.sql");
 	const idx15 = CANONICAL_MIGRATION_SEQUENCE.indexOf("015_immutable_billing_rate_snapshot.sql");
 	assert.strictEqual(idx15, idx14 + 1);
-	assert.strictEqual(CANONICAL_MIGRATIONS[CANONICAL_MIGRATIONS.length - 1], "015_immutable_billing_rate_snapshot.sql");
+	assert.strictEqual(
+		CANONICAL_MIGRATIONS.indexOf("015_immutable_billing_rate_snapshot.sql"),
+		CANONICAL_MIGRATIONS.indexOf("014_form2_rates_menu_group.sql") + 1,
+	);
 
 	const sql = fs.readFileSync(MIGRATION_015_PATH, "utf8");
 	assert.strictEqual(prepareMigrationExecutionSql("015_immutable_billing_rate_snapshot.sql", sql), sql);

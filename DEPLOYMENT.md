@@ -132,6 +132,96 @@ To execute migrations against the direct endpoint without permanently replacing 
   $env:DATABASE_URL = $env:DIRECT_URL; npm --prefix backend run migrate
   ```
 
+### Greenfield Bootstrap vs. Existing Database Upgrades
+
+- **Existing Initialized Database (Schema Upgrades):** Run **only** `npm run migrate` (against `DIRECT_URL`). Do **not** run `bootstrap-schema.js` against an existing database; `bootstrap-schema.js` inspects `public` catalog emptiness under `pg_advisory_xact_lock` and **fails closed** with `NON_EMPTY_CATALOG` (exit code `1`) if any relation, non-extension function, or user type already exists.
+- **Greenfield Production Database (Completely Empty PostgreSQL Database):** Follow the exact 6-step sequence below in order.
+
+#### Greenfield Production Database Bootstrap & Provisioning Sequence
+
+> [!CAUTION]
+> **PRODUCTION GO-LIVE BLOCKED — Unresolved Rate Provenance & Missing Form 2 Rates:**
+> - **Empty `form_2_rates` on Fresh Databases:** Applying `baseline_schema.sql` and migrations `001`–`016` leaves `form_2_rates` with **0 rows** (Migration `014` takes its empty-table fast path, and no migration or runtime route seeds Form 2 rates).
+> - **Fail-Closed Availability Impact:** Until all **12 required `form_2_rates` rows** (`6` `CURRENT` + `6` `PREVIOUS` across `GROUP_1` and `GROUP_2` for the active schedule `ICDS_WB_CENTRE_236_STD`) are provisioned, Form 2 rate lookups and month submission (`fn_submit_month()`, `DRAFT -> SUBMITTED`) **fail closed** and remain unavailable.
+> - **Unestablished Official Rate Provenance:** Official documentary provenance for both Form 1 norms and Form 2 rates has **not yet been established**. Do not deploy to production using unverified, centre-recorded, or inferred rates.
+> - **Release Gate:** Although the audited provisioning CLI (`backend/scripts/provision-form2-rates.js`) exists, production go-live remains **blocked** until approved documentary rate evidence is supplied and verified.
+
+1. **Configure and Verify the Database Environment:**
+   - Provision the PostgreSQL database (e.g., Neon) and verify both `DATABASE_URL` (pooled runtime endpoint) and `DIRECT_URL` (direct unpooled DDL endpoint).
+   - Ensure the target database is completely empty (no pre-existing application tables, views, functions, or custom types in schema `public`).
+   - **Important:** `bootstrap-schema.js` and `bootstrap-admin.js` disable ambient `backend/.env` fallback and require `DATABASE_URL` to be explicitly set in the process environment using `postgresql://` or `postgres://` with an explicit hostname and port (`1`–`65535`), without coordinate-overriding query parameters (`host`, `port`, `database`, `dbname`, `db`, `user`, `password`).
+
+2. **Bootstrap the Baseline DDL Schema (`backend/scripts/bootstrap-schema.js`):**
+   - Dry-run first to verify target connectivity, catalog emptiness, and `backend/schema/baseline_schema.sql` without modifying the database:
+     ```bash
+     # Local loopback target:
+     DATABASE_URL="postgresql://user:pass@localhost:5432/monthly_billing" \
+       node backend/scripts/bootstrap-schema.js --dry-run
+
+     # Remote cloud target (e.g., Neon DIRECT_URL) — requires BOTH --allow-remote and --confirm-target:
+     DATABASE_URL="$DIRECT_URL" \
+       node backend/scripts/bootstrap-schema.js --dry-run --allow-remote --confirm-target "<dbName>@<host>:<port>"
+     ```
+   - Execute the baseline DDL bootstrap (Layer 1 DDL only; fails closed with exit code `1` on non-empty catalog, exit code `2` on target validation error, or exit code `3` on `FATAL_IN_DOUBT_COMMIT`):
+     ```bash
+     # Remote cloud target:
+     DATABASE_URL="$DIRECT_URL" \
+       node backend/scripts/bootstrap-schema.js --allow-remote --confirm-target "<dbName>@<host>:<port>"
+     ```
+   - *(PowerShell: set `$env:DATABASE_URL = $env:DIRECT_URL` before running `node backend/scripts/bootstrap-schema.js ...`.)*
+
+3. **Run the Canonical Migration Runner (`backend/src/migrate.js`):**
+   - Apply all 17 canonical migrations (`001`–`007`, `milestone7a_lifecycle_and_inventory.sql`, `008`–`016`) against the direct unpooled endpoint:
+     ```bash
+     DATABASE_URL="$DIRECT_URL" npm --prefix backend run migrate
+     ```
+   - This step is fail-closed: any unregistered `.sql` file (`UNAPPROVED_MIGRATION_FILE`), checksum drift, or unmet Milestone 7A preflight invariant (`FATAL_PREFLIGHT_ABORT`) aborts atomically.
+
+4. **Provision and Independently Verify All 12 Required Form 2 Rate Rows *(Blocked Pending Official Rate Evidence)*:**
+   - Verify that the active canonical schedule `ICDS_WB_CENTRE_236_STD` exists in `schedules` (seeded by Migration `008`).
+   - Once approved documentary rate evidence and human approval are obtained, provision all **12 required `form_2_rates` rows** (`6` `CURRENT` + `6` `PREVIOUS` for `GROUP_1`: `CHATU`, `EGG`, `POTATO`; and `GROUP_2`: `VEGETABLE`, `EGG`, `POTATO` under `ICDS_WB_CENTRE_236_STD`) using `backend/scripts/provision-form2-rates.js`:
+     - **Bash / Linux:**
+       ```bash
+       DATABASE_URL="$DIRECT_URL" \
+         node backend/scripts/provision-form2-rates.js \
+         --file <approved-rates-manifest.json> \
+         --allow-remote --confirm-target "<dbName>@<canonicalHost>:<port>"
+       ```
+     - **Windows PowerShell:**
+       ```powershell
+       $env:DATABASE_URL = $env:DIRECT_URL
+       node backend/scripts/provision-form2-rates.js --file <approved-rates-manifest.json> --allow-remote --confirm-target "<dbName>@<canonicalHost>:<port>"
+       Remove-Item Env:DATABASE_URL
+       ```
+   - Pass `--dry-run` first to validate the manifest, target, locks, and existing database state without committing.
+   - Independently verify all 12 rows (`mother_rate`, `child_rate`, `rate_status`, `menu_group`, `schedule_id`) against the approved official rate schedule before proceeding. *(Until this step is completed, Form 2 calculations and `fn_submit_month()` fail closed.)*
+
+5. **Bootstrap the Initial Administrator (`backend/scripts/bootstrap-admin.js`):**
+   - After an initial active user account exists and zero active administrators are present, promote that user via `bootstrap-admin.js` (see **Section 9.2** for full argument and lock-ordering details):
+     - **Bash / Linux:**
+       ```bash
+       DATABASE_URL="$DIRECT_URL" \
+         node backend/scripts/bootstrap-admin.js <userId> \
+         --confirm-target "<dbName>@<canonicalHost>:<port>" \
+         --reason "Initial Centre 236 administrator provisioning"
+       ```
+     - **Windows PowerShell:**
+       ```powershell
+       $env:DATABASE_URL = $env:DIRECT_URL
+       node backend/scripts/bootstrap-admin.js <userId> --confirm-target "<dbName>@<canonicalHost>:<port>" --reason "Initial Centre 236 administrator provisioning"
+       ```
+       *(Note: `$env:DATABASE_URL` remains set in the current PowerShell session. Clear it afterward when it is no longer needed:)*
+       ```powershell
+       Remove-Item Env:DATABASE_URL
+       ```
+   - Fails closed if any active administrator already exists (exit code `3`) or if target confirmation mismatches (`TARGET_CONFIRMATION_MISMATCH`, exit code `1`).
+
+6. **Perform Application Startup and Readiness Checks:**
+   - Start the backend (`npm --prefix backend start`, which executes `node server.js`). Before binding the HTTP listener, `validateStartupConfig()` (`backend/src/utils/startupConfig.js`) fails fast in `production` if `JWT_SECRET`, `APP_URL`/`FRONTEND_URL`, `CORS_ORIGIN`, or email configuration (`EMAIL_PROVIDER` = `resend` or `smtp`, non-sandbox `EMAIL_FROM`, and provider credentials) is missing or invalid.
+   - Verify `GET /api/health` returns HTTP `200` with `status: "ok"` and `database: "connected"`, and complete the **Section 8 Post-Deployment Verification Checklist**.
+
+---
+
 ### Deterministic Migration Architecture & Preflight Invariants (Milestone 8E-1)
 
 The migration runner (`backend/src/migrate.js`) enforces a strictly ordered, closed-world, zero-drift pipeline executed via a single command:
@@ -515,6 +605,7 @@ DATABASE_URL="postgresql://billing_admin:REDACTED_PASSWORD@db.internal:5432/mont
 >
 > Operational controls required:
 > 1. CLI scripts MUST NOT be exposed to standard application workers, automated webhooks, or external web clients.
-> 2. CLI attribution (`CLI_BOOTSTRAP`, `CLI_RECOVERY`) indicates the operational path taken; it does NOT represent independent cryptographic human non-repudiation by the database engine.
-> 3. Production execution of either script requires a formally approved operational procedure, change-management ticket, and database backup verification prior to invocation.
+> 2. CLI attribution (`CLI_BOOTSTRAP`, `CLI_RECOVERY`, `CLI_RATE_PROVISION`) indicates the operational path taken; it does NOT represent independent cryptographic human non-repudiation by the database engine.
+> 3. **Rate-Provisioning Trust Boundary:** Under Architecture C, a database-owner credential — including the Express runtime when connected as the database owner — can bypass `app_user` `SELECT`-only grants and alter or forge `form_2_rates`, `form_2_rate_batches`, and `admin_audit_log` records. Furthermore, `provision-form2-rates.js` records supplied documentary/approval metadata without independently verifying the authenticity of the source document or human approval.
+> 4. Production execution of any administrative CLI script requires a formally approved operational procedure, change-management ticket, and database backup verification prior to invocation.
 

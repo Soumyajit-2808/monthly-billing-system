@@ -33,9 +33,9 @@ const {
 } = require("./disposable_db_harness");
 
 /**
- * Independently derived list of the 15 actual base tables from:
+ * Independently derived list of the 16 actual base tables from:
  * - backend/schema/baseline_schema.sql (8 tables)
- * - backend/migrations/001..013 + milestone7a (6 tables)
+ * - backend/migrations/001..016 + milestone7a (7 tables)
  * - backend/src/migrate.js (schema_migrations)
  * Used in mocks instead of echoing ALL_EXPECTED_TABLES verbatim.
  */
@@ -55,6 +55,7 @@ const DDL_ACTUAL_BASE_TABLES = Object.freeze([
 	"borrowed_stock_liabilities",
 	"audit_logs",
 	"admin_audit_log",
+	"form_2_rate_batches",
 ]);
 
 const DDL_ACTUAL_VIEWS = Object.freeze([
@@ -65,19 +66,20 @@ const DDL_ACTUAL_VIEWS = Object.freeze([
 // 1. Constants & Checksum Invariants
 // ============================================================================
 
-test("8G-6H - 1. CANONICAL_MIGRATIONS contains all 16 canonical migrations in exact order", () => {
-	assert.strictEqual(CANONICAL_MIGRATIONS.length, 16);
+test("8G-6H - 1. CANONICAL_MIGRATIONS contains all 17 canonical migrations in exact order", () => {
+	assert.strictEqual(CANONICAL_MIGRATIONS.length, 17);
 	assert.strictEqual(CANONICAL_MIGRATIONS[0], "001_create_user_profiles.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[7], "milestone7a_lifecycle_and_inventory.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[8], "008_schedule_and_confirmation_architecture.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[13], "013_account_lifecycle.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[14], "014_form2_rates_menu_group.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[15], "015_immutable_billing_rate_snapshot.sql");
+	assert.strictEqual(CANONICAL_MIGRATIONS[16], "016_form2_rate_provenance.sql");
 	assert.ok(Object.isFrozen(CANONICAL_MIGRATIONS));
 });
 
-test("8G-6H - 2. ALL_EXPECTED_TABLES contains 15 actual base tables and excludes non-existent table names", () => {
-	assert.strictEqual(ALL_EXPECTED_TABLES.length, 15);
+test("8G-6H - 2. ALL_EXPECTED_TABLES contains 16 actual base tables and excludes non-existent table names", () => {
+	assert.strictEqual(ALL_EXPECTED_TABLES.length, 16);
 	const baselineTables = [
 		"users", "schedules", "schedule_days", "form_1_rates",
 		"form_2_rates", "months", "daily_records", "holidays",
