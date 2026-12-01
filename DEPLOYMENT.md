@@ -141,10 +141,10 @@ To execute migrations against the direct endpoint without permanently replacing 
 
 > [!CAUTION]
 > **PRODUCTION GO-LIVE BLOCKED — Unresolved Rate Provenance & Missing Form 2 Rates:**
-> - **Empty `form_2_rates` on Fresh Databases:** Applying `baseline_schema.sql` and migrations `001`–`016` leaves `form_2_rates` with **0 rows** (Migration `014` takes its empty-table fast path, and no migration or runtime route seeds Form 2 rates).
+> - **Empty `form_2_rates` on Fresh Databases:** Applying `baseline_schema.sql` and migrations `001`–`018` leaves `form_2_rates` with **0 rows** (Migration `014` takes its empty-table fast path, and no migration or runtime route seeds Form 2 rates).
 > - **Fail-Closed Availability Impact:** Until all **12 required `form_2_rates` rows** (`6` `CURRENT` + `6` `PREVIOUS` across `GROUP_1` and `GROUP_2` for the active schedule `ICDS_WB_CENTRE_236_STD`) are provisioned, Form 2 rate lookups and month submission (`fn_submit_month()`, `DRAFT -> SUBMITTED`) **fail closed** and remain unavailable.
-> - **Unestablished Official Rate Provenance:** Official documentary provenance for both Form 1 norms and Form 2 rates has **not yet been established**. Do not deploy to production using unverified, centre-recorded, or inferred rates.
-> - **Release Gate:** Although the audited provisioning CLI (`backend/scripts/provision-form2-rates.js`) exists, production go-live remains **blocked** until approved documentary rate evidence is supplied and verified.
+> - **Unestablished Official Rate Provenance:** Official documentary provenance for both Form 1 norms and Form 2 rates has **not yet been established**, and **no official rates or norms are supplied by this implementation**. Do not deploy to production using unverified, centre-recorded, or inferred rates.
+> - **Release Gate:** Although Migration `017` (`evidence-governance.js`) and `provision-form2-rates.js` exist, production go-live remains **blocked** until approved documentary rate evidence is supplied, `8G-12B` (Form 1/Form 2 activation) and `8G-12C` (Snapshot v3) are completed, and verified official circulars are activated.
 
 1. **Configure and Verify the Database Environment:**
    - Provision the PostgreSQL database (e.g., Neon) and verify both `DATABASE_URL` (pooled runtime endpoint) and `DIRECT_URL` (direct unpooled DDL endpoint).
@@ -171,13 +171,35 @@ To execute migrations against the direct endpoint without permanently replacing 
    - *(PowerShell: set `$env:DATABASE_URL = $env:DIRECT_URL` before running `node backend/scripts/bootstrap-schema.js ...`.)*
 
 3. **Run the Canonical Migration Runner (`backend/src/migrate.js`):**
-   - Apply all 17 canonical migrations (`001`–`007`, `milestone7a_lifecycle_and_inventory.sql`, `008`–`016`) against the direct unpooled endpoint:
+   - Apply all 19 canonical migrations (`001`–`007`, `milestone7a_lifecycle_and_inventory.sql`, `008`–`018`) against the direct unpooled endpoint:
      ```bash
      DATABASE_URL="$DIRECT_URL" npm --prefix backend run migrate
      ```
    - This step is fail-closed: any unregistered `.sql` file (`UNAPPROVED_MIGRATION_FILE`), checksum drift, or unmet Milestone 7A preflight invariant (`FATAL_PREFLIGHT_ABORT`) aborts atomically.
+   - Pre-existing `form_2_rate_batches` rows without `evidence_id` are classified as `LEGACY_UNVERIFIED`; new unlinked batches default to `UNLINKED_PROVISIONING` until `8G-12B` links them to `VERIFIED` `documentary_evidence`.
 
-4. **Provision and Independently Verify All 12 Required Form 2 Rate Rows *(Blocked Pending Official Rate Evidence)*:**
+4. **Register & Verify Documentary Evidence (`backend/scripts/evidence-governance.js`) and Provision Form 2 Rates *(Blocked Pending Official Rate Evidence & 8G-12B/8G-12C)*:**
+   - Register official Form 1 / Form 2 documentary circulars in `UNVERIFIED` state, then record verification (`UNVERIFIED -> VERIFIED`, enforcing separation of duties: both `verified_by_operator != registered_by_operator` and `approver_name != registered_by_operator` after case/whitespace normalization):
+   - **Verification Is Not Activation:** Transitioning evidence to `VERIFIED` records attestation only and does **not** activate Form 1 norms or Form 2 rates for any schedule. Future `8G-12B` activation must transactionally enforce `VERIFIED` status, scope compatibility, schedule applicability, and effective-date validity before activation (a foreign-key reference alone does not prove that linked evidence is verified or scope-compatible).
+     - **Bash / Linux:**
+       ```bash
+       DATABASE_URL="$DIRECT_URL" \
+         node backend/scripts/evidence-governance.js \
+         --action register --file <evidence-manifest.json> \
+         --allow-remote --confirm-target "<dbName>@<canonicalHost>:<port>"
+
+       DATABASE_URL="$DIRECT_URL" \
+         node backend/scripts/evidence-governance.js \
+         --action verify --evidence-id <id> --file <verification.json> \
+         --allow-remote --confirm-target "<dbName>@<canonicalHost>:<port>"
+       ```
+     - **Windows PowerShell:**
+       ```powershell
+       $env:DATABASE_URL = $env:DIRECT_URL
+       node backend/scripts/evidence-governance.js --action register --file <evidence-manifest.json> --allow-remote --confirm-target "<dbName>@<canonicalHost>:<port>"
+       node backend/scripts/evidence-governance.js --action verify --evidence-id <id> --file <verification.json> --allow-remote --confirm-target "<dbName>@<canonicalHost>:<port>"
+       Remove-Item Env:DATABASE_URL
+       ```
    - Verify that the active canonical schedule `ICDS_WB_CENTRE_236_STD` exists in `schedules` (seeded by Migration `008`).
    - Once approved documentary rate evidence and human approval are obtained, provision all **12 required `form_2_rates` rows** (`6` `CURRENT` + `6` `PREVIOUS` for `GROUP_1`: `CHATU`, `EGG`, `POTATO`; and `GROUP_2`: `VEGETABLE`, `EGG`, `POTATO` under `ICDS_WB_CENTRE_236_STD`) using `backend/scripts/provision-form2-rates.js`:
      - **Bash / Linux:**
@@ -606,6 +628,7 @@ DATABASE_URL="postgresql://billing_admin:REDACTED_PASSWORD@db.internal:5432/mont
 > Operational controls required:
 > 1. CLI scripts MUST NOT be exposed to standard application workers, automated webhooks, or external web clients.
 > 2. CLI attribution (`CLI_BOOTSTRAP`, `CLI_RECOVERY`, `CLI_RATE_PROVISION`) indicates the operational path taken; it does NOT represent independent cryptographic human non-repudiation by the database engine.
-> 3. **Rate-Provisioning Trust Boundary:** Under Architecture C, a database-owner credential — including the Express runtime when connected as the database owner — can bypass `app_user` `SELECT`-only grants and alter or forge `form_2_rates`, `form_2_rate_batches`, and `admin_audit_log` records. Furthermore, `provision-form2-rates.js` records supplied documentary/approval metadata without independently verifying the authenticity of the source document or human approval.
-> 4. Production execution of any administrative CLI script requires a formally approved operational procedure, change-management ticket, and database backup verification prior to invocation.
+> 3. **Rate-Provisioning & Documentary-Governance Trust Boundary:** Under Architecture C, a database-owner credential — including the Express runtime when connected as the database owner — can bypass `app_user` `SELECT`-only grants and alter or forge `form_2_rates`, `form_2_rate_batches`, `documentary_evidence`, `documentary_evidence_events`, `form_1_norm_sets`, `schedule_evidence_bindings`, `schedule_active_governance`, and `admin_audit_log` records. Furthermore, `provision-form2-rates.js` and `evidence-governance.js` record supplied CLI `operator_identity` and `approver_name` metadata as administrative attribution only — not independently authenticated identity or proof of government authorization.
+> 4. **Future `8G-12B` Activation Preconditions:** Evidence verification does not activate evidence for any schedule, and a foreign-key reference alone does not prove that linked evidence is `VERIFIED` or scope-compatible. `8G-12B` must transactionally enforce `VERIFIED` status, scope compatibility, schedule applicability, and effective-date validity before activating Form 1 norms or Form 2 rates.
+> 5. Production execution of any administrative CLI script requires a formally approved operational procedure, change-management ticket, and database backup verification prior to invocation.
 

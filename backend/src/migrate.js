@@ -34,6 +34,8 @@ const CANONICAL_MIGRATION_SEQUENCE = Object.freeze([
 	"014_form2_rates_menu_group.sql",
 	"015_immutable_billing_rate_snapshot.sql",
 	"016_form2_rate_provenance.sql",
+	"017_documentary_provenance_governance.sql",
+	"018_evidence_sod_hardening.sql",
 ]);
 
 /**

@@ -116,7 +116,9 @@ test("8G-11-6 - 1. Migration 016 is registered, wrapper-compliant, and enforces 
 	const idx15 = CANONICAL_MIGRATION_SEQUENCE.indexOf("015_immutable_billing_rate_snapshot.sql");
 	const idx16 = CANONICAL_MIGRATION_SEQUENCE.indexOf("016_form2_rate_provenance.sql");
 	assert.strictEqual(idx16, idx15 + 1);
-	assert.strictEqual(CANONICAL_MIGRATIONS[CANONICAL_MIGRATIONS.length - 1], "016_form2_rate_provenance.sql");
+	const idxHarness15 = CANONICAL_MIGRATIONS.indexOf("015_immutable_billing_rate_snapshot.sql");
+	const idxHarness16 = CANONICAL_MIGRATIONS.indexOf("016_form2_rate_provenance.sql");
+	assert.strictEqual(idxHarness16, idxHarness15 + 1);
 	assert.ok(ALL_EXPECTED_TABLES.includes("form_2_rate_batches"));
 
 	const sql = fs.readFileSync(MIGRATION_016_PATH, "utf8");
