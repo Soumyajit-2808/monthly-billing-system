@@ -2,6 +2,7 @@ const express = require("express");
 const pool = require("../../db");
 const { authenticateToken, requireActiveUser } = require("../middleware/auth.middleware");
 const { handleDatabaseError } = require("../utils/db-error-handler");
+const { loadDefaultSchedule } = require("../services/billing.service");
 const {
 	acquireMonthLock,
 	acquireMultiMonthLock,
@@ -18,6 +19,44 @@ const {
 } = require("../utils/inventory-validation");
 
 const router = express.Router();
+
+/**
+ * Resolves and validates an active schedule ID within an active DB client/transaction.
+ * - When rawScheduleId is provided: validates positive integer, verifies schedule exists and is_active === true.
+ * - When rawScheduleId is omitted: resolves the canonical active schedule via loadDefaultSchedule.
+ */
+async function resolveActiveScheduleId(
+	client,
+	rawScheduleId,
+	defaultScheduleResolver = loadDefaultSchedule,
+) {
+	if (rawScheduleId !== undefined) {
+		const scheduleIdError = validatePositiveInteger(rawScheduleId, "Schedule ID");
+		if (scheduleIdError) {
+			return { errorStatus: 400, errorMessage: scheduleIdError };
+		}
+
+		const numericScheduleId = Number(rawScheduleId);
+		const schedCheck = await client.query(
+			"SELECT id, is_active FROM schedules WHERE id = $1",
+			[numericScheduleId],
+		);
+		if (schedCheck.rows.length === 0) {
+			return { errorStatus: 404, errorMessage: "Schedule not found" };
+		}
+		if (schedCheck.rows[0].is_active !== true) {
+			return {
+				errorStatus: 400,
+				errorMessage:
+					"INACTIVE_SCHEDULE: Selected schedule is inactive and cannot be assigned to a draft month",
+			};
+		}
+		return { scheduleId: numericScheduleId };
+	}
+
+	const defaultSchedule = await defaultScheduleResolver(client);
+	return { scheduleId: defaultSchedule.scheduleId };
+}
 
 // GET /api/months - List all months for the authenticated user
 router.get("/", authenticateToken, requireActiveUser, async (req, res) => {
@@ -134,7 +173,7 @@ router.get("/:monthId", authenticateToken, requireActiveUser, async (req, res) =
 });
 
 // POST /api/months - Create new month
-router.post("/", authenticateToken, requireActiveUser, async (req, res) => {
+async function createMonth(req, res, dbPool = pool, deps = {}) {
 	const {
 		month,
 		year,
@@ -142,7 +181,7 @@ router.post("/", authenticateToken, requireActiveUser, async (req, res) => {
 		opening_dal,
 		opening_oil,
 		opening_salt,
-	} = req.body;
+	} = req.body || {};
 
 	if (
 		month === undefined ||
@@ -190,13 +229,39 @@ router.post("/", authenticateToken, requireActiveUser, async (req, res) => {
 		}
 	}
 
+	if (req.body.schedule_id !== undefined) {
+		const scheduleIdError = validatePositiveInteger(req.body.schedule_id, "Schedule ID");
+		if (scheduleIdError) {
+			return res.status(400).json({
+				status: "error",
+				message: scheduleIdError,
+			});
+		}
+	}
+
+	const client = await dbPool.connect();
 	try {
-		const scheduleId = Number(req.body.schedule_id || 1);
+		await client.query("BEGIN");
+
+		const resolvedSchedule = await resolveActiveScheduleId(
+			client,
+			req.body.schedule_id,
+			deps.loadDefaultSchedule || loadDefaultSchedule,
+		);
+		if (resolvedSchedule.errorStatus) {
+			await client.query("ROLLBACK");
+			return res.status(resolvedSchedule.errorStatus).json({
+				status: "error",
+				message: resolvedSchedule.errorMessage,
+			});
+		}
+
+		const scheduleId = resolvedSchedule.scheduleId;
 		const calendarSource = String(req.body.calendar_source || "WB_GOVT_NOTIFICATION").trim();
 		const calendarRevision = Number(req.body.calendar_revision || 1);
 		const formulaVersion = Number(req.body.formula_version || 1);
 
-		const result = await pool.query(
+		const result = await client.query(
 			`INSERT INTO months (
 				month,
 				year,
@@ -239,12 +304,14 @@ router.post("/", authenticateToken, requireActiveUser, async (req, res) => {
 			],
 		);
 
+		await client.query("COMMIT");
 		return res.status(201).json({
 			status: "ok",
 			message: "Month created successfully",
 			month: result.rows[0],
 		});
 	} catch (error) {
+		await client.query("ROLLBACK");
 		if (error.code === "23505") {
 			return res.status(409).json({
 				status: "error",
@@ -253,8 +320,14 @@ router.post("/", authenticateToken, requireActiveUser, async (req, res) => {
 		}
 
 		return handleDatabaseError(error, res);
+	} finally {
+		client.release();
 	}
-});
+}
+
+router.post("/", authenticateToken, requireActiveUser, (req, res) =>
+	createMonth(req, res, pool),
+);
 
 // PUT /api/months/:monthId - Update opening stock
 router.put("/:monthId", authenticateToken, requireActiveUser, async (req, res) => {
@@ -1077,7 +1150,7 @@ router.post("/:monthId/inventory/physical-adjustments", authenticateToken, requi
 });
 
 // PATCH /api/months/:monthId/schedule - Update schedule and calendar dependencies
-router.patch("/:monthId/schedule", authenticateToken, requireActiveUser, async (req, res) => {
+async function updateDraftMonthSchedule(req, res, dbPool = pool) {
 	const actorError = validateActorId(req.user && req.user.userId);
 	if (actorError) {
 		return res.status(401).json({ status: "error", message: actorError });
@@ -1092,7 +1165,14 @@ router.patch("/:monthId/schedule", authenticateToken, requireActiveUser, async (
 
 	const { schedule_id, calendar_source, calendar_revision, formula_version } = req.body || {};
 
-	const client = await pool.connect();
+	if (schedule_id !== undefined) {
+		const scheduleIdError = validatePositiveInteger(schedule_id, "Schedule ID");
+		if (scheduleIdError) {
+			return res.status(400).json({ status: "error", message: scheduleIdError });
+		}
+	}
+
+	const client = await dbPool.connect();
 	try {
 		await client.query("BEGIN");
 		await acquireMonthLock(client, monthId);
@@ -1115,10 +1195,13 @@ router.patch("/:monthId/schedule", authenticateToken, requireActiveUser, async (
 		}
 
 		if (schedule_id !== undefined) {
-			const schedCheck = await client.query("SELECT id FROM schedules WHERE id = $1", [schedule_id]);
-			if (schedCheck.rows.length === 0) {
+			const resolvedSchedule = await resolveActiveScheduleId(client, schedule_id);
+			if (resolvedSchedule.errorStatus) {
 				await client.query("ROLLBACK");
-				return res.status(404).json({ status: "error", message: "Schedule not found" });
+				return res.status(resolvedSchedule.errorStatus).json({
+					status: "error",
+					message: resolvedSchedule.errorMessage,
+				});
 			}
 		}
 
@@ -1151,6 +1234,13 @@ router.patch("/:monthId/schedule", authenticateToken, requireActiveUser, async (
 	} finally {
 		client.release();
 	}
-});
+}
+
+router.patch("/:monthId/schedule", authenticateToken, requireActiveUser, (req, res) =>
+	updateDraftMonthSchedule(req, res, pool),
+);
+
+router.createMonth = createMonth;
+router.updateDraftMonthSchedule = updateDraftMonthSchedule;
 
 module.exports = router;

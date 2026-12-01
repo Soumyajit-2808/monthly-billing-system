@@ -54,7 +54,8 @@ test("Excel Data Verification — October 2026 (Centre 236)", async () => {
 	};
 
 	// Rates
-	const ratesMap = await billingService.getAllForm2Rates();
+	const defaultSchedule = await billingService.loadDefaultSchedule();
+	const ratesMap = await billingService.getAllForm2Rates(defaultSchedule.scheduleId);
 
 	// Day 1 (Thursday, Group 2):
 	const thuSummary = await billingService.calculateForm2DailySummary(

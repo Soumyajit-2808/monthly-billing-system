@@ -62,7 +62,8 @@ test.after(async () => {
 
 test("1. Rate query optimization & in-memory evaluation", async () => {
 	const startTime = Date.now();
-	const ratesMap = await billingService.getAllForm2Rates();
+	const defaultSchedule = await billingService.loadDefaultSchedule();
+	const ratesMap = await billingService.getAllForm2Rates(defaultSchedule.scheduleId);
 	const loadDuration = Date.now() - startTime;
 
 	assert.ok(ratesMap instanceof Map, "Rates map must be an instance of Map");

@@ -1,17 +1,9 @@
 const express = require("express");
-const pool = require("../../db");
+const defaultPool = require("../../db");
 const { authenticateToken, requireActiveUser } = require("../middleware/auth.middleware");
 const { guestSummaryLimiter } = require("../middleware/rate-limit.middleware");
-
-const {
-	calculateForm1MonthlySummary,
-	calculateForm1DailyLedger,
-	calculateMonthlyForm2Summary,
-	calculateForm2DailyLedger,
-	loadMonthSchedule,
-} = require("../services/billing.service");
-
-const router = express.Router({ mergeParams: true });
+const { validatePositiveInteger } = require("../utils/inventory-validation");
+const defaultBillingService = require("../services/billing.service");
 
 const HEADCOUNT_FIELDS = [
 	"pregnant_mothers",
@@ -42,6 +34,21 @@ function extractStockWarnings(form1) {
 	}
 	return warnings;
 }
+
+function createBillingRouter(deps = {}) {
+	const pool = deps.pool || defaultPool;
+	const {
+		calculateForm1MonthlySummary,
+		calculateForm1DailyLedger,
+		calculateMonthlyForm2Summary,
+		calculateForm2DailyLedger,
+		getAllForm2Rates,
+		loadMonthSchedule,
+		loadDefaultSchedule,
+		parseBillingSnapshot,
+	} = deps.billingService || defaultBillingService;
+
+	const router = express.Router({ mergeParams: true });
 
 // POST /api/billing/guest-summary (Stateless in-memory calculation)
 router.post("/guest-summary", guestSummaryLimiter, async (req, res) => {
@@ -203,15 +210,31 @@ router.post("/guest-summary", guestSummaryLimiter, async (req, res) => {
 	}
 
 	try {
-		const form1 = calculateForm1MonthlySummary(openingStock, sanitizedRecords);
-		const form1Daily = calculateForm1DailyLedger(openingStock, sanitizedRecords);
+		const defaultScheduleConfig = await loadDefaultSchedule(pool);
+		const ratesMap = await getAllForm2Rates(defaultScheduleConfig.scheduleId, pool);
+		const form1 = calculateForm1MonthlySummary(
+			openingStock,
+			sanitizedRecords,
+			defaultScheduleConfig,
+		);
+		const form1Daily = calculateForm1DailyLedger(
+			openingStock,
+			sanitizedRecords,
+			defaultScheduleConfig,
+		);
 		const form2 = await calculateMonthlyForm2Summary(
 			sanitizedRecords,
 			chosenRateStatus,
+			ratesMap,
+			defaultScheduleConfig,
+			pool,
 		);
 		const form2Daily = await calculateForm2DailyLedger(
 			sanitizedRecords,
 			chosenRateStatus,
+			ratesMap,
+			defaultScheduleConfig,
+			pool,
 		);
 		const stockWarnings = extractStockWarnings(form1);
 
@@ -243,12 +266,14 @@ router.post("/guest-summary", guestSummaryLimiter, async (req, res) => {
 router.get("/", authenticateToken, requireActiveUser, async (req, res) => {
 	const { monthId } = req.params;
 
-	if (!monthId) {
+	const monthIdError = validatePositiveInteger(monthId, "Month ID");
+	if (monthIdError) {
 		return res.status(400).json({
 			status: "error",
-			message: "monthId parameter is required",
+			message: "Month ID must be a positive integer",
 		});
 	}
+	const numericMonthId = Number(monthId);
 
 	const rateStatus = (req.query.rateStatus || "CURRENT").toUpperCase();
 	if (!["CURRENT", "PREVIOUS"].includes(rateStatus)) {
@@ -267,11 +292,16 @@ router.get("/", authenticateToken, requireActiveUser, async (req, res) => {
 				opening_rice,
 				opening_dal,
 				opening_oil,
-				opening_salt
+				opening_salt,
+				COALESCE((to_jsonb(months.*)->>'status'), 'DRAFT') AS status,
+				(to_jsonb(months.*)->'rate_snapshot') AS rate_snapshot,
+				COALESCE((to_jsonb(months.*)->>'calendar_source'), 'WB_GOVT_NOTIFICATION') AS calendar_source,
+				COALESCE((to_jsonb(months.*)->>'calendar_revision')::int, 1) AS calendar_revision,
+				COALESCE((to_jsonb(months.*)->>'formula_version')::int, 1) AS formula_version
 			FROM months
 			WHERE id = $1
 			  AND user_id = $2`,
-			[monthId, req.user.userId],
+			[numericMonthId, req.user.userId],
 		);
 
 		if (monthResult.rows.length === 0) {
@@ -302,12 +332,30 @@ router.get("/", authenticateToken, requireActiveUser, async (req, res) => {
 			FROM daily_records
 			WHERE month_id = $1
 			ORDER BY date ASC`,
-			[monthId],
+			[numericMonthId],
 		);
 
 		const records = recordsResult.rows;
+		const isHistoricalStatus = month.status === "SUBMITTED" || month.status === "LOCKED";
+		const hasSnapshot = month.rate_snapshot !== null && month.rate_snapshot !== undefined;
 
-		const scheduleConfig = await loadMonthSchedule(monthId, pool);
+		let scheduleConfig;
+		let ratesMap;
+		let snapshotBacked = false;
+
+		if (isHistoricalStatus && hasSnapshot) {
+			const parsedSnapshot = parseBillingSnapshot(month.rate_snapshot, rateStatus, {
+				calendarSource: month.calendar_source ?? null,
+				calendarRevision: month.calendar_revision ?? null,
+				formulaVersion: month.formula_version ?? null,
+			});
+			scheduleConfig = parsedSnapshot.scheduleConfig;
+			ratesMap = parsedSnapshot.ratesMap;
+			snapshotBacked = true;
+		} else {
+			scheduleConfig = await loadMonthSchedule(numericMonthId, pool);
+			ratesMap = await getAllForm2Rates(scheduleConfig.scheduleId, pool);
+		}
 
 		const form1 = calculateForm1MonthlySummary(
 			{
@@ -333,14 +381,16 @@ router.get("/", authenticateToken, requireActiveUser, async (req, res) => {
 		const form2 = await calculateMonthlyForm2Summary(
 			records,
 			rateStatus,
-			null,
+			ratesMap,
 			scheduleConfig,
+			pool,
 		);
 		const form2Daily = await calculateForm2DailyLedger(
 			records,
 			rateStatus,
-			null,
+			ratesMap,
 			scheduleConfig,
+			pool,
 		);
 		const stockWarnings = extractStockWarnings(form1);
 
@@ -357,6 +407,7 @@ router.get("/", authenticateToken, requireActiveUser, async (req, res) => {
 				formulaVersion: scheduleConfig.formulaVersion,
 			},
 			rateStatus,
+			snapshotBacked,
 			dailyRecordCount: records.length,
 			hasStockWarnings: stockWarnings.length > 0,
 			stockWarnings,
@@ -374,4 +425,10 @@ router.get("/", authenticateToken, requireActiveUser, async (req, res) => {
 	}
 });
 
-module.exports = router;
+	return router;
+}
+
+const defaultRouter = createBillingRouter();
+defaultRouter.createBillingRouter = createBillingRouter;
+
+module.exports = defaultRouter;

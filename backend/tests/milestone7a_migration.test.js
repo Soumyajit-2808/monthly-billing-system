@@ -604,7 +604,28 @@ test("Milestone 7A JS Hybrid - 20. July 2026 exact historical reproduction prove
 		}
 	}
 
-	const rates = await billingService.getAllForm2Rates();
+	const mockRateClient = {
+		query: async (_sql, [scheduleId]) => {
+			if (scheduleId !== 1) return { rows: [] };
+			return {
+				rows: [
+					{ category: "VEGETABLE", rate_status: "PREVIOUS", menu_group: "GROUP_2", schedule_id: 1, mother_rate: "0.23", child_rate: "0.11" },
+					{ category: "VEGETABLE", rate_status: "CURRENT", menu_group: "GROUP_2", schedule_id: 1, mother_rate: "0.23", child_rate: "0.41" },
+					{ category: "POTATO", rate_status: "PREVIOUS", menu_group: "GROUP_1", schedule_id: 1, mother_rate: "0.84", child_rate: "0.00" },
+					{ category: "POTATO", rate_status: "CURRENT", menu_group: "GROUP_1", schedule_id: 1, mother_rate: "0.84", child_rate: "0.00" },
+					{ category: "POTATO", rate_status: "PREVIOUS", menu_group: "GROUP_2", schedule_id: 1, mother_rate: "1.40", child_rate: "0.98" },
+					{ category: "POTATO", rate_status: "CURRENT", menu_group: "GROUP_2", schedule_id: 1, mother_rate: "1.40", child_rate: "1.68" },
+					{ category: "EGG", rate_status: "PREVIOUS", menu_group: "GROUP_1", schedule_id: 1, mother_rate: "6.50", child_rate: "6.50" },
+					{ category: "EGG", rate_status: "CURRENT", menu_group: "GROUP_1", schedule_id: 1, mother_rate: "8.50", child_rate: "8.50" },
+					{ category: "EGG", rate_status: "PREVIOUS", menu_group: "GROUP_2", schedule_id: 1, mother_rate: "6.50", child_rate: "3.25" },
+					{ category: "EGG", rate_status: "CURRENT", menu_group: "GROUP_2", schedule_id: 1, mother_rate: "8.50", child_rate: "4.25" },
+					{ category: "CHATU", rate_status: "PREVIOUS", menu_group: "GROUP_1", schedule_id: 1, mother_rate: "0.00", child_rate: "1.67" },
+					{ category: "CHATU", rate_status: "CURRENT", menu_group: "GROUP_1", schedule_id: 1, mother_rate: "0.00", child_rate: "1.67" },
+				],
+			};
+		},
+	};
+	const rates = await billingService.getAllForm2Rates(1, mockRateClient);
 
 	const prevSummary = await billingService.calculateMonthlyForm2Summary(allRecords, "PREVIOUS", rates);
 	const curSummary = await billingService.calculateMonthlyForm2Summary(allRecords, "CURRENT", rates);

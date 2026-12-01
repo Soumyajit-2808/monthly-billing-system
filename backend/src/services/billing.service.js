@@ -1,58 +1,258 @@
 const pool = require("../../db");
 
-async function getAllForm2Rates() {
-	const result = await pool.query(
+const DEFAULT_SCHEDULE_CODE = "ICDS_WB_CENTRE_236_STD";
+const VALID_FORM2_MENU_GROUPS = new Set(["GROUP_1", "GROUP_2"]);
+const VALID_SCHEDULE_DAY_GROUPS = new Set(["GROUP_1", "GROUP_2", "SUNDAY"]);
+const DEFAULT_FORM1_NORMS = Object.freeze({
+	rice_mother: 0.11,
+	rice_child: 0.05,
+	dal_group2_person: 0.03,
+	oil_person_ml: 2,
+	salt_person: 0.002,
+});
+
+const SNAPSHOT_RATE_KEY_SPECS = Object.freeze([
+	{ category: "CHATU", menuGroup: "GROUP_1", motherKey: "g1_chatu_mother", childKey: "g1_chatu_child" },
+	{ category: "EGG", menuGroup: "GROUP_1", motherKey: "g1_egg_mother", childKey: "g1_egg_child" },
+	{ category: "POTATO", menuGroup: "GROUP_1", motherKey: "g1_potato_mother", childKey: "g1_potato_child" },
+	{ category: "VEGETABLE", menuGroup: "GROUP_2", motherKey: "g2_vegetable_mother", childKey: "g2_vegetable_child" },
+	{ category: "EGG", menuGroup: "GROUP_2", motherKey: "g2_egg_mother", childKey: "g2_egg_child" },
+	{ category: "POTATO", menuGroup: "GROUP_2", motherKey: "g2_potato_mother", childKey: "g2_potato_child" },
+]);
+
+function getForm1Norms(scheduleConfig = null) {
+	const norms = scheduleConfig && scheduleConfig.form1Norms;
+	if (!norms) {
+		return DEFAULT_FORM1_NORMS;
+	}
+	return norms;
+}
+
+function parseBillingSnapshot(rawSnapshot, rateStatus = "CURRENT", monthMeta = null) {
+	if (!rawSnapshot || typeof rawSnapshot !== "object" || Array.isArray(rawSnapshot)) {
+		throw new Error("INVALID_RATE_SNAPSHOT: Snapshot must be a JSON object");
+	}
+	if (rawSnapshot.snapshot_version !== 2) {
+		throw new Error(
+			`UNSUPPORTED_SNAPSHOT_VERSION: Expected snapshot_version 2, got ${rawSnapshot.snapshot_version}`,
+		);
+	}
+	if (!["CURRENT", "PREVIOUS"].includes(rateStatus)) {
+		throw new Error(`INVALID_RATE_STATUS: Expected CURRENT or PREVIOUS, got ${rateStatus}`);
+	}
+
+	const sched = rawSnapshot.schedule;
+	if (!sched || typeof sched !== "object" || !sched.schedule_code) {
+		throw new Error("INVALID_RATE_SNAPSHOT: Snapshot is missing schedule metadata");
+	}
+	const scheduleId = requireScheduleId(sched.schedule_id, "parseBillingSnapshot");
+
+	const weekdayRows = [];
+	const rawWeekdayMap = sched.weekday_map;
+	if (!rawWeekdayMap || typeof rawWeekdayMap !== "object") {
+		throw new Error("INVALID_RATE_SNAPSHOT: Snapshot is missing schedule.weekday_map");
+	}
+	for (const [dayKey, menuGroup] of Object.entries(rawWeekdayMap)) {
+		weekdayRows.push({ weekday: Number(dayKey), menu_group: menuGroup });
+	}
+	const weekdayMap = buildValidatedWeekdayMap(weekdayRows, scheduleId);
+
+	const ratesByStatus = rawSnapshot.rates_by_status;
+	const statusRates = ratesByStatus && ratesByStatus[rateStatus];
+	if (!statusRates || typeof statusRates !== "object") {
+		throw new Error(`INVALID_RATE_SNAPSHOT: Snapshot is missing rates_by_status.${rateStatus}`);
+	}
+
+	const ratesMap = new Map();
+	for (const spec of SNAPSHOT_RATE_KEY_SPECS) {
+		const motherRaw = statusRates[spec.motherKey];
+		const childRaw = statusRates[spec.childKey];
+		const motherNum = Number(motherRaw);
+		const childNum = Number(childRaw);
+		if (
+			motherRaw === undefined ||
+			motherRaw === null ||
+			childRaw === undefined ||
+			childRaw === null ||
+			!Number.isFinite(motherNum) ||
+			!Number.isFinite(childNum) ||
+			motherNum < 0 ||
+			childNum < 0
+		) {
+			throw new Error(
+				`INVALID_RATE_SNAPSHOT: Invalid or missing rate for ${spec.motherKey}/${spec.childKey} in ${rateStatus}`,
+			);
+		}
+		ratesMap.set(`${spec.category}_${rateStatus}_${spec.menuGroup}`, {
+			category: spec.category,
+			rate_status: rateStatus,
+			menu_group: spec.menuGroup,
+			schedule_id: scheduleId,
+			mother_rate: motherNum,
+			child_rate: childNum,
+		});
+	}
+
+	const rawNorms = rawSnapshot.form_1_norms;
+	let form1Norms = DEFAULT_FORM1_NORMS;
+	if (rawNorms !== undefined) {
+		if (!rawNorms || typeof rawNorms !== "object") {
+			throw new Error("INVALID_RATE_SNAPSHOT: Invalid form_1_norms object");
+		}
+		const parsedNorms = {
+			rice_mother: Number(rawNorms.rice_mother),
+			rice_child: Number(rawNorms.rice_child),
+			dal_group2_person: Number(rawNorms.dal_group2_person),
+			oil_person_ml: Number(rawNorms.oil_person_ml),
+			salt_person: Number(rawNorms.salt_person),
+		};
+		for (const [k, v] of Object.entries(parsedNorms)) {
+			if (!Number.isFinite(v) || v < 0) {
+				throw new Error(`INVALID_RATE_SNAPSHOT: Invalid form_1_norms.${k}`);
+			}
+		}
+		form1Norms = Object.freeze(parsedNorms);
+	}
+
+	return {
+		snapshotVersion: 2,
+		capturedAt: rawSnapshot.captured_at || null,
+		ratesMap,
+		scheduleConfig: {
+			scheduleId,
+			scheduleCode: String(sched.schedule_code),
+			scheduleName: sched.schedule_name || String(sched.schedule_code),
+			calendarSource: monthMeta?.calendarSource ?? null,
+			calendarRevision: monthMeta?.calendarRevision ?? null,
+			formulaVersion: monthMeta?.formulaVersion ?? null,
+			weekdayMap,
+			form1Norms,
+		},
+	};
+}
+
+function requireScheduleId(scheduleId, context = "Form 2 rate lookup") {
+	if (scheduleId === null || scheduleId === undefined || scheduleId === "") {
+		throw new Error(`MISSING_SCHEDULE_ID: ${context} requires a valid scheduleId`);
+	}
+	const numericScheduleId = Number(scheduleId);
+	if (!Number.isInteger(numericScheduleId) || numericScheduleId <= 0) {
+		throw new Error(
+			`INVALID_SCHEDULE_ID: ${context} expected positive integer scheduleId, got ${scheduleId}`,
+		);
+	}
+	return numericScheduleId;
+}
+
+function validateMenuGroup(menuGroup, context = "Form 2 rate lookup") {
+	if (!VALID_FORM2_MENU_GROUPS.has(menuGroup)) {
+		throw new Error(
+			`INVALID_MENU_GROUP: ${context} expected GROUP_1 or GROUP_2, got ${menuGroup}`,
+		);
+	}
+	return menuGroup;
+}
+
+function buildValidatedWeekdayMap(rows, scheduleId) {
+	const weekdayMap = new Map();
+	for (const row of rows) {
+		if (row.weekday !== null && row.weekday !== undefined) {
+			const dayNum = Number(row.weekday);
+			if (!Number.isInteger(dayNum) || dayNum < 0 || dayNum > 6) {
+				throw new Error(
+					`INVALID_SCHEDULE_DAY: Schedule ${scheduleId} has invalid weekday ${row.weekday}`,
+				);
+			}
+			if (!VALID_SCHEDULE_DAY_GROUPS.has(row.menu_group)) {
+				throw new Error(
+					`INVALID_SCHEDULE_MENU_GROUP: Schedule ${scheduleId} day ${dayNum} has invalid menu_group ${row.menu_group}`,
+				);
+			}
+			if (weekdayMap.has(dayNum)) {
+				throw new Error(
+					`DUPLICATE_SCHEDULE_DAY: Schedule ${scheduleId} defines duplicate weekday ${dayNum}`,
+				);
+			}
+			weekdayMap.set(dayNum, row.menu_group);
+		}
+	}
+
+	if (weekdayMap.size !== 7) {
+		throw new Error(
+			`INCOMPLETE_SCHEDULE_DAYS: Schedule ${scheduleId} does not configure all 7 days (found ${weekdayMap.size})`,
+		);
+	}
+
+	return weekdayMap;
+}
+
+async function getAllForm2Rates(scheduleId, dbClient = pool) {
+	const numericScheduleId = requireScheduleId(scheduleId, "getAllForm2Rates");
+
+	const result = await dbClient.query(
 		`SELECT
             r.category,
             r.rate_status,
-            s.name AS schedule_group,
+            r.menu_group,
+            r.schedule_id,
             r.mother_rate,
             r.child_rate
          FROM form_2_rates r
-         JOIN schedules s ON r.schedule_id = s.id`,
+         WHERE r.schedule_id = $1`,
+		[numericScheduleId],
 	);
 
 	const ratesMap = new Map();
 	for (const row of result.rows) {
-		const key = `${row.category}_${row.rate_status}_${row.schedule_group}`;
+		validateMenuGroup(row.menu_group, "getAllForm2Rates");
+		const key = `${row.category}_${row.rate_status}_${row.menu_group}`;
 		ratesMap.set(key, row);
 	}
 
 	return ratesMap;
 }
 
-function getForm2RateFromMap(ratesMap, category, rateStatus, scheduleGroup) {
-	const key = `${category}_${rateStatus}_${scheduleGroup}`;
+function getForm2RateFromMap(ratesMap, category, rateStatus, menuGroup) {
+	const validMenuGroup = validateMenuGroup(menuGroup, "getForm2RateFromMap");
+	const key = `${category}_${rateStatus}_${validMenuGroup}`;
 	const rate = ratesMap.get(key);
 	if (!rate) {
 		throw new Error(
-			`Form 2 rate not found for ${category}, ${rateStatus}, ${scheduleGroup}`,
+			`Form 2 rate not found for ${category}, ${rateStatus}, ${validMenuGroup}`,
 		);
 	}
 	return rate;
 }
 
-async function getForm2Rate(category, rateStatus, scheduleGroup) {
-	const result = await pool.query(
+async function getForm2Rate(
+	category,
+	rateStatus,
+	menuGroup,
+	scheduleId,
+	dbClient = pool,
+) {
+	const numericScheduleId = requireScheduleId(scheduleId, "getForm2Rate");
+	const validMenuGroup = validateMenuGroup(menuGroup, "getForm2Rate");
+
+	const result = await dbClient.query(
 		`SELECT
             category,
             rate_status,
+            menu_group,
+            schedule_id,
             mother_rate,
             child_rate
          FROM form_2_rates
          WHERE category = $1
            AND rate_status = $2
-           AND schedule_id = (
-               SELECT id
-               FROM schedules
-               WHERE name = $3
-           )`,
-		[category, rateStatus, scheduleGroup],
+           AND menu_group = $3
+           AND schedule_id = $4`,
+		[category, rateStatus, validMenuGroup, numericScheduleId],
 	);
 
 	if (result.rows.length === 0) {
 		throw new Error(
-			`Form 2 rate not found for ${category}, ${rateStatus}, ${scheduleGroup}`,
+			`Form 2 rate not found for ${category}, ${rateStatus}, ${validMenuGroup}, schedule ${numericScheduleId}`,
 		);
 	}
 
@@ -90,14 +290,15 @@ function calculateHeadcountGroups(record) {
 	};
 }
 
-function calculateRiceUsage(record) {
+function calculateRiceUsage(record, scheduleConfig = null) {
 	if (record.status !== "WORKING") {
 		return 0;
 	}
 
 	const { mothers, children } = calculateHeadcountGroups(record);
+	const norms = getForm1Norms(scheduleConfig);
 
-	return mothers * 0.11 + children * 0.05;
+	return mothers * norms.rice_mother + children * norms.rice_child;
 }
 
 function getWeekday(date) {
@@ -183,18 +384,7 @@ async function loadMonthSchedule(monthId, dbClient = pool) {
 		throw new Error(`MISSING_SCHEDULE_DEPENDENCY: Month ${numericMonthId} has no valid schedule_id assigned`);
 	}
 
-	const weekdayMap = new Map();
-	for (const row of result.rows) {
-		if (row.weekday !== null && row.weekday !== undefined) {
-			weekdayMap.set(Number(row.weekday), row.menu_group);
-		}
-	}
-
-	if (weekdayMap.size < 7) {
-		throw new Error(
-			`INCOMPLETE_SCHEDULE_DAYS: Schedule ${first.schedule_id} does not configure all 7 days (found ${weekdayMap.size})`,
-		);
-	}
+	const weekdayMap = buildValidatedWeekdayMap(result.rows, first.schedule_id);
 
 	return {
 		monthId: first.month_id,
@@ -204,6 +394,52 @@ async function loadMonthSchedule(monthId, dbClient = pool) {
 		calendarSource: first.calendar_source,
 		calendarRevision: first.calendar_revision,
 		formulaVersion: first.formula_version,
+		weekdayMap,
+	};
+}
+
+/**
+ * Resolves the canonical active weekly schedule from PostgreSQL for guest/stateless billing.
+ * Looks up purely by canonical code ('ICDS_WB_CENTRE_236_STD'), failing closed if missing,
+ * inactive, or incomplete.
+ */
+async function loadDefaultSchedule(dbClient = pool) {
+	const result = await dbClient.query(
+		`SELECT
+			s.id AS schedule_id,
+			s.code AS schedule_code,
+			s.name AS schedule_name,
+			s.is_active AS schedule_is_active,
+			sd.weekday,
+			sd.menu_group
+		 FROM schedules s
+		 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
+		 WHERE s.code = $1`,
+		[DEFAULT_SCHEDULE_CODE],
+	);
+
+	if (result.rows.length === 0) {
+		throw new Error(
+			`DEFAULT_SCHEDULE_NOT_FOUND: Canonical schedule ${DEFAULT_SCHEDULE_CODE} does not exist`,
+		);
+	}
+
+	const first = result.rows[0];
+	if (first.schedule_is_active !== true) {
+		throw new Error(
+			`DEFAULT_SCHEDULE_INACTIVE: Canonical schedule ${DEFAULT_SCHEDULE_CODE} (id=${first.schedule_id}) is inactive`,
+		);
+	}
+
+	const weekdayMap = buildValidatedWeekdayMap(result.rows, first.schedule_id);
+
+	return {
+		scheduleId: first.schedule_id,
+		scheduleCode: first.schedule_code,
+		scheduleName: first.schedule_name,
+		calendarSource: "ICDS_DEFAULT",
+		calendarRevision: "1.0",
+		formulaVersion: "1.0",
 		weekdayMap,
 	};
 }
@@ -274,37 +510,40 @@ function calculateDalUsage(record, scheduleConfig = null) {
 		return 0;
 	}
 
-	return calculateTotalPeople(record) * 0.03;
+	const norms = getForm1Norms(scheduleConfig);
+	return calculateTotalPeople(record) * norms.dal_group2_person;
 }
 
-function calculateOilUsage(record) {
+function calculateOilUsage(record, scheduleConfig = null) {
 	if (record.status !== "WORKING") {
 		return 0;
 	}
 
-	return calculateTotalPeople(record) * 2;
+	const norms = getForm1Norms(scheduleConfig);
+	return calculateTotalPeople(record) * norms.oil_person_ml;
 }
 
-function calculateSaltUsage(record) {
+function calculateSaltUsage(record, scheduleConfig = null) {
 	if (record.status !== "WORKING") {
 		return 0;
 	}
 
-	return calculateTotalPeople(record) * 0.002;
+	const norms = getForm1Norms(scheduleConfig);
+	return calculateTotalPeople(record) * norms.salt_person;
 }
 
 function calculateForm1Usage(record, scheduleConfig = null) {
 	return {
-		rice: calculateRiceUsage(record),
+		rice: calculateRiceUsage(record, scheduleConfig),
 		dal: calculateDalUsage(record, scheduleConfig),
-		oil: calculateOilUsage(record),
-		salt: calculateSaltUsage(record),
+		oil: calculateOilUsage(record, scheduleConfig),
+		salt: calculateSaltUsage(record, scheduleConfig),
 	};
 }
 
-function calculateMonthlyRiceUsage(records) {
+function calculateMonthlyRiceUsage(records, scheduleConfig = null) {
 	return records.reduce((total, record) => {
-		return total + calculateRiceUsage(record);
+		return total + calculateRiceUsage(record, scheduleConfig);
 	}, 0);
 }
 
@@ -314,24 +553,24 @@ function calculateMonthlyDalUsage(records, scheduleConfig = null) {
 	}, 0);
 }
 
-function calculateMonthlyOilUsage(records) {
+function calculateMonthlyOilUsage(records, scheduleConfig = null) {
 	return records.reduce((total, record) => {
-		return total + calculateOilUsage(record);
+		return total + calculateOilUsage(record, scheduleConfig);
 	}, 0);
 }
 
-function calculateMonthlySaltUsage(records) {
+function calculateMonthlySaltUsage(records, scheduleConfig = null) {
 	return records.reduce((total, record) => {
-		return total + calculateSaltUsage(record);
+		return total + calculateSaltUsage(record, scheduleConfig);
 	}, 0);
 }
 
-function calculateMonthlyRiceRemaining(openingRice, records) {
+function calculateMonthlyRiceRemaining(openingRice, records, scheduleConfig = null) {
 	const totalReceived = records.reduce((total, record) => {
 		return total + Number(record.rice_received || 0);
 	}, 0);
 
-	const totalUsed = calculateMonthlyRiceUsage(records);
+	const totalUsed = calculateMonthlyRiceUsage(records, scheduleConfig);
 
 	return Number(openingRice) + totalReceived - totalUsed;
 }
@@ -346,22 +585,22 @@ function calculateMonthlyDalRemaining(openingDal, records, scheduleConfig = null
 	return Number(openingDal) + totalReceived - totalUsed;
 }
 
-function calculateMonthlyOilRemaining(openingOil, records) {
+function calculateMonthlyOilRemaining(openingOil, records, scheduleConfig = null) {
 	const totalReceived = records.reduce((total, record) => {
 		return total + Number(record.oil_received || 0);
 	}, 0);
 
-	const totalUsed = calculateMonthlyOilUsage(records);
+	const totalUsed = calculateMonthlyOilUsage(records, scheduleConfig);
 
 	return Number(openingOil) + totalReceived - totalUsed;
 }
 
-function calculateMonthlySaltRemaining(openingSalt, records) {
+function calculateMonthlySaltRemaining(openingSalt, records, scheduleConfig = null) {
 	const totalReceived = records.reduce((total, record) => {
 		return total + Number(record.salt_received || 0);
 	}, 0);
 
-	const totalUsed = calculateMonthlySaltUsage(records);
+	const totalUsed = calculateMonthlySaltUsage(records, scheduleConfig);
 
 	return Number(openingSalt) + totalReceived - totalUsed;
 }
@@ -369,10 +608,11 @@ function calculateMonthlySaltRemaining(openingSalt, records) {
 function calculateForm1MonthlySummary(openingStock, records, scheduleConfig = null) {
 	return {
 		rice: {
-			used: calculateMonthlyRiceUsage(records),
+			used: calculateMonthlyRiceUsage(records, scheduleConfig),
 			remaining: calculateMonthlyRiceRemaining(
 				openingStock.rice,
 				records,
+				scheduleConfig,
 			),
 		},
 		dal: {
@@ -380,14 +620,15 @@ function calculateForm1MonthlySummary(openingStock, records, scheduleConfig = nu
 			remaining: calculateMonthlyDalRemaining(openingStock.dal, records, scheduleConfig),
 		},
 		oil: {
-			used: calculateMonthlyOilUsage(records),
-			remaining: calculateMonthlyOilRemaining(openingStock.oil, records),
+			used: calculateMonthlyOilUsage(records, scheduleConfig),
+			remaining: calculateMonthlyOilRemaining(openingStock.oil, records, scheduleConfig),
 		},
 		salt: {
-			used: calculateMonthlySaltUsage(records),
+			used: calculateMonthlySaltUsage(records, scheduleConfig),
 			remaining: calculateMonthlySaltRemaining(
 				openingStock.salt,
 				records,
+				scheduleConfig,
 			),
 		},
 	};
@@ -399,6 +640,7 @@ async function calculateForm2Commodity(
 	rateStatus = "CURRENT",
 	ratesMap = null,
 	scheduleConfig = null,
+	dbClient = pool,
 ) {
 	const scheduleGroup = scheduleConfig
 		? resolveScheduleGroup(record, scheduleConfig)
@@ -408,9 +650,22 @@ async function calculateForm2Commodity(
 		return 0;
 	}
 
-	const rate = ratesMap
-		? getForm2RateFromMap(ratesMap, category, rateStatus, scheduleGroup)
-		: await getForm2Rate(category, rateStatus, scheduleGroup);
+	let rate;
+	if (ratesMap) {
+		rate = getForm2RateFromMap(ratesMap, category, rateStatus, scheduleGroup);
+	} else {
+		const scheduleId = requireScheduleId(
+			scheduleConfig && scheduleConfig.scheduleId,
+			"calculateForm2Commodity",
+		);
+		rate = await getForm2Rate(
+			category,
+			rateStatus,
+			scheduleGroup,
+			scheduleId,
+			dbClient,
+		);
+	}
 
 	const { mothers, children } = calculateHeadcountGroups(record);
 
@@ -424,6 +679,7 @@ async function calculateForm2DailySummary(
 	rateStatus = "CURRENT",
 	ratesMap = null,
 	scheduleConfig = null,
+	dbClient = pool,
 ) {
 	const scheduleGroup = scheduleConfig
 		? resolveScheduleGroup(record, scheduleConfig)
@@ -452,6 +708,7 @@ async function calculateForm2DailySummary(
 			rateStatus,
 			ratesMap,
 			scheduleConfig,
+			dbClient,
 		);
 	}
 
@@ -462,6 +719,7 @@ async function calculateForm2DailySummary(
 			rateStatus,
 			ratesMap,
 			scheduleConfig,
+			dbClient,
 		);
 
 		egg = await calculateForm2Commodity(
@@ -470,6 +728,7 @@ async function calculateForm2DailySummary(
 			rateStatus,
 			ratesMap,
 			scheduleConfig,
+			dbClient,
 		);
 	}
 
@@ -480,6 +739,7 @@ async function calculateForm2DailySummary(
 			rateStatus,
 			ratesMap,
 			scheduleConfig,
+			dbClient,
 		);
 	}
 
@@ -498,8 +758,16 @@ async function calculateMonthlyForm2Summary(
 	rateStatus = "CURRENT",
 	ratesMap = null,
 	scheduleConfig = null,
+	dbClient = pool,
 ) {
-	const activeRatesMap = ratesMap || (await getAllForm2Rates());
+	let activeRatesMap = ratesMap;
+	if (!activeRatesMap) {
+		const scheduleId = requireScheduleId(
+			scheduleConfig && scheduleConfig.scheduleId,
+			"calculateMonthlyForm2Summary",
+		);
+		activeRatesMap = await getAllForm2Rates(scheduleId, dbClient);
+	}
 
 	const summary = {
 		vegetables: 0,
@@ -515,6 +783,7 @@ async function calculateMonthlyForm2Summary(
 			rateStatus,
 			activeRatesMap,
 			scheduleConfig,
+			dbClient,
 		);
 
 		summary.vegetables += daily.vegetables;
@@ -584,8 +853,16 @@ async function calculateForm2DailyLedger(
 	rateStatus = "CURRENT",
 	ratesMap = null,
 	scheduleConfig = null,
+	dbClient = pool,
 ) {
-	const activeRatesMap = ratesMap || (await getAllForm2Rates());
+	let activeRatesMap = ratesMap;
+	if (!activeRatesMap) {
+		const scheduleId = requireScheduleId(
+			scheduleConfig && scheduleConfig.scheduleId,
+			"calculateForm2DailyLedger",
+		);
+		activeRatesMap = await getAllForm2Rates(scheduleId, dbClient);
+	}
 	const dailyList = [];
 
 	for (const record of records) {
@@ -594,6 +871,7 @@ async function calculateForm2DailyLedger(
 			rateStatus,
 			activeRatesMap,
 			scheduleConfig,
+			dbClient,
 		);
 		dailyList.push({
 			date: record.date,
@@ -630,6 +908,8 @@ module.exports = {
 	calculateForm1DailyLedger,
 	getScheduleGroup,
 	loadMonthSchedule,
+	loadDefaultSchedule,
+	parseBillingSnapshot,
 	resolveScheduleGroup,
 	getAllForm2Rates,
 	getForm2RateFromMap,
