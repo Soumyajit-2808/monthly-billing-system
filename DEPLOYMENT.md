@@ -85,8 +85,9 @@ Configure the following environment variables in the Render Dashboard (**Environ
 | `DB_POOL_MAX` | No | `20` | Max client connections in the PostgreSQL pool. |
 | `DB_IDLE_TIMEOUT` | No | `30000` | Milliseconds before an idle client is closed (30s). |
 | `DB_CONNECT_TIMEOUT` | No | `5000` | Milliseconds before a connection attempt times out (5s, safely absorbs Neon compute wake-up). |
-| `JWT_SECRET` | **Yes** | *(64-char random)* | Cryptographically secure random string for signing JWT tokens. |
-| `CORS_ORIGIN` | **Yes** | `https://monthly-billing-system.pages.dev` | Comma-separated list of allowed frontend production origins. |
+| `JWT_SECRET` | **Yes** | *(64-char random)* | Cryptographically secure random string (>= 32 chars, non-placeholder) for signing JWT tokens. Validated at startup in `production`. |
+| `APP_URL` / `FRONTEND_URL` | **Yes** | `https://billing.example.org` | Public HTTPS frontend base URL used for password-reset links (`/reset-password#token=...`). Both are validated if set; `APP_URL` takes precedence. |
+| `CORS_ORIGIN` | **Yes** | `https://monthly-billing-system.pages.dev` | Comma-separated list of allowed HTTPS frontend production origins (malformed, HTTP, or loopback origins are rejected in `production`). |
 | `EMAIL_PROVIDER` | **Yes** | `resend` or `smtp` | Active email provider. Use `resend` on Render Free; `smtp` on Render Starter. |
 | `RESEND_API_KEY` | Conditional | `re_...` | API key from Resend (required if `EMAIL_PROVIDER=resend`). |
 | `EMAIL_FROM` | **Yes** | `ICDS Billing <noreply@yourdomain.com>` | Sender address (must use a verified custom domain on Resend for external workers). |

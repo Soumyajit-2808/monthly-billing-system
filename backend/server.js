@@ -1,5 +1,9 @@
 const path = require("node:path");
 require("dotenv").config({ path: path.resolve(__dirname, ".env") });
+const { validateStartupConfig } = require("./src/utils/startupConfig");
+
+validateStartupConfig(process.env);
+
 const app = require("./src/app");
 const pool = require("./db");
 

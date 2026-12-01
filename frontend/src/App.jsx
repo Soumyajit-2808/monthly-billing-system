@@ -15,12 +15,11 @@ export function App() {
   const { isGuest, authNotice, setAuthNotice } = useAuth();
   const { t } = useLocale();
 
-  // Detect /reset-password route and extract token from query string
+  // Detect /reset-password route and extract token purely from URL fragment
   const [resetToken, setResetToken] = useState(() => {
     if (typeof window !== 'undefined') {
       const { isResetUrl, token } = parseResetPasswordUrl(window.location);
       if (isResetUrl) {
-        cleanResetUrlFromHistory(window.history, window.location);
         return token;
       }
     }
@@ -36,6 +35,14 @@ export function App() {
     }
     return 'billing';
   });
+
+  // Clean sensitive fragment/query from browser history after mount (StrictMode-safe)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (currentView === 'reset-password') {
+      cleanResetUrlFromHistory(window.history, window.location);
+    }
+  }, [currentView]);
 
   const [showAuthModal, setShowAuthModal] = useState(false);
 

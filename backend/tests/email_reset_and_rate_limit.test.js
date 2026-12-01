@@ -204,7 +204,8 @@ test("EMAIL-SMTP-1: SMTP provider formats email with reset link and 1-hour notic
 		assert.strictEqual(capturedOptions.subject, "Password Reset Request - Monthly Billing System");
 		assert.match(capturedOptions.html, /Hello Aparna Roy/i);
 		assert.match(capturedOptions.html, /1 hour/i);
-		assert.match(capturedOptions.html, /token=rawToken_secret_xyz123/);
+		assert.match(capturedOptions.html, /http:\/\/localhost:5173\/reset-password#token=rawToken_secret_xyz123/);
+		assert.doesNotMatch(capturedOptions.html, /\?token=/);
 	} finally {
 		nodemailer.createTransport = originalCreateTransport;
 	}
@@ -259,24 +260,47 @@ test("EMAIL-RESEND-1: Resend provider delivery and API rejection handling", asyn
 		assert.match(capturedPayload.html, /1 hour/i);
 		assert.match(capturedPayload.html, /token=tokenResend123/);
 
+		const expectedGenericError =
+			"Unable to deliver password reset email. Please verify email provider settings or try again later.";
+
 		// 2. API Error case
 		emailsProto.send = async () => {
-			return { data: null, error: { message: "Daily quota exceeded" } };
+			return {
+				data: null,
+				error: {
+					message:
+						"Daily quota exceeded for http://localhost:5173/reset-password#token=tokenResend123",
+				},
+			};
 		};
 
 		await assert.rejects(
 			async () => sendPasswordResetEmail("resend.user@test.local", "tokenResend123", "Worker"),
-			{ message: /Daily quota exceeded/i },
+			(err) => {
+				assert.strictEqual(err.message, expectedGenericError);
+				assert.ok(!/Daily quota exceeded/i.test(err.message));
+				assert.ok(!err.message.includes("tokenResend123"));
+				assert.ok(!err.message.includes("reset-password#token="));
+				return true;
+			},
 		);
 
 		// 3. Network thrown error case
 		emailsProto.send = async () => {
-			throw new Error("Network connection dropped");
+			throw new Error(
+				"Network connection dropped while sending http://localhost:5173/reset-password#token=tokenResend123",
+			);
 		};
 
 		await assert.rejects(
 			async () => sendPasswordResetEmail("resend.user@test.local", "tokenResend123", "Worker"),
-			{ message: /Network connection dropped/i },
+			(err) => {
+				assert.strictEqual(err.message, expectedGenericError);
+				assert.ok(!/Network connection dropped/i.test(err.message));
+				assert.ok(!err.message.includes("tokenResend123"));
+				assert.ok(!err.message.includes("reset-password#token="));
+				return true;
+			},
 		);
 	} finally {
 		emailsProto.send = originalSend;
@@ -290,7 +314,7 @@ test("EMAIL-RESEND-1: Resend provider delivery and API rejection handling", asyn
 test("EMAIL-LOG-REDACTION: Console errors redact raw token and reset URL", async () => {
 	process.env.EMAIL_PROVIDER = "smtp";
 	const rawToken = "CRITICAL_SECRET_TOKEN_987654321";
-	const expectedUrl = `http://localhost:5173/reset-password?token=${rawToken}`;
+	const expectedUrl = `http://localhost:5173/reset-password#token=${rawToken}`;
 
 	const loggedErrors = [];
 	const originalConsoleError = console.error;

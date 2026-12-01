@@ -3,6 +3,7 @@ require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
 const { Resend } = require("resend");
 const nodemailer = require("nodemailer");
 const { redactSensitiveData } = require("../utils/sanitizer");
+const { validateAppUrl, resolveEmailProvider } = require("../utils/startupConfig");
 
 const mockSentEmails = [];
 
@@ -45,36 +46,7 @@ function escapeHtml(str) {
  *   If not configured, safely defaults to "http://localhost:5173".
  */
 function resolveAppBaseUrl() {
-	const rawUrl = process.env.APP_URL || process.env.FRONTEND_URL;
-	const isProd = process.env.NODE_ENV === "production";
-
-	if (isProd) {
-		if (!rawUrl || typeof rawUrl !== "string" || rawUrl.trim() === "") {
-			throw new Error("MISCONFIGURED_APP_URL: APP_URL must be explicitly configured in production environment.");
-		}
-		let parsed;
-		try {
-			parsed = new URL(rawUrl.trim());
-		} catch (err) {
-			throw new Error("MALFORMED_APP_URL: APP_URL is not a valid URL.");
-		}
-		if (parsed.protocol !== "https:") {
-			throw new Error("INSECURE_APP_URL: APP_URL must use HTTPS protocol in production environment.");
-		}
-		return parsed.origin + (parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/+$/, ""));
-	}
-
-	// Non-production fallback
-	if (rawUrl && typeof rawUrl === "string" && rawUrl.trim() !== "") {
-		try {
-			const parsed = new URL(rawUrl.trim());
-			return parsed.origin + (parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/+$/, ""));
-		} catch (err) {
-			throw new Error("MALFORMED_APP_URL: Configured APP_URL is not a valid URL.");
-		}
-	}
-
-	return "http://localhost:5173";
+	return validateAppUrl(process.env);
 }
 
 /**
@@ -82,13 +54,7 @@ function resolveAppBaseUrl() {
  * Allowed: 'resend', 'smtp', 'mock'.
  */
 function getActiveProvider() {
-	if (process.env.EMAIL_PROVIDER) {
-		return process.env.EMAIL_PROVIDER.toLowerCase().trim();
-	}
-	if (process.env.RESEND_API_KEY) {
-		return "resend";
-	}
-	return "mock";
+	return resolveEmailProvider(process.env);
 }
 
 /**
@@ -167,13 +133,13 @@ async function sendVerificationOtp(email, otp) {
 
 			if (error) {
 				console.error("Resend API rejection:", redactSensitiveData(error.message || error));
-				throw new Error(error.message || "Email delivery rejected by provider");
+				throw new Error("Unable to deliver verification email. Please verify email provider settings or try again later.");
 			}
 
 			return data;
 		} catch (error) {
 			console.error("Resend delivery failure:", redactSensitiveData(error.message));
-			throw new Error(error.message || "Failed to deliver verification email");
+			throw new Error("Unable to deliver verification email. Please verify email provider settings or try again later.");
 		}
 	}
 
@@ -199,7 +165,7 @@ async function sendPasswordResetEmail(email, resetToken, userName) {
 	const provider = getActiveProvider();
 	const fromAddress = process.env.EMAIL_FROM || "onboarding@resend.dev";
 	const baseUrl = resolveAppBaseUrl();
-	const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(resetToken.trim())}`;
+	const resetUrl = `${baseUrl}/reset-password#token=${encodeURIComponent(resetToken.trim())}`;
 	const safeName = escapeHtml(typeof userName === "string" && userName.trim() ? userName.trim() : "User");
 	const subject = "Password Reset Request - Monthly Billing System";
 
@@ -289,13 +255,13 @@ async function sendPasswordResetEmail(email, resetToken, userName) {
 
 			if (error) {
 				console.error("Resend API rejection:", sanitizeErrorMessage(error.message || error, [resetToken, resetUrl]));
-				throw new Error(error.message || "Email delivery rejected by provider");
+				throw new Error("Unable to deliver password reset email. Please verify email provider settings or try again later.");
 			}
 
 			return data;
 		} catch (error) {
 			console.error("Resend delivery failure:", sanitizeErrorMessage(error.message, [resetToken, resetUrl]));
-			throw new Error(error.message || "Failed to deliver password reset email");
+			throw new Error("Unable to deliver password reset email. Please verify email provider settings or try again later.");
 		}
 	}
 

@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseResetPasswordUrl, cleanResetUrlFromHistory, navigateToRoot } from '../../utils/urlRouting.js';
 import { authApi } from '../../api/auth.api.js';
 import { en } from '../../locales/en.js';
@@ -42,10 +45,10 @@ function createFetchMock(handlers) {
 // 1. URL Detection & Token Extraction Tests
 // =========================================================================
 
-test('urlRouting - 1. Canonical Reset URL with Token extraction', () => {
+test('urlRouting - 1. Canonical Reset URL with fragment Token extraction', () => {
   const mockLocation = {
     pathname: '/reset-password',
-    search: '?token=69c5e2d6b38c207b1d9bfcf7e72d242637ebc0b029272370caab7e57c6b4129b',
+    hash: '#token=69c5e2d6b38c207b1d9bfcf7e72d242637ebc0b029272370caab7e57c6b4129b',
   };
 
   const { isResetUrl, token } = parseResetPasswordUrl(mockLocation);
@@ -56,7 +59,7 @@ test('urlRouting - 1. Canonical Reset URL with Token extraction', () => {
 test('urlRouting - 2. Trailing slash normalization in pathname', () => {
   const mockLocation = {
     pathname: '/reset-password/',
-    search: '?token=token_with_trailing_slash_path',
+    hash: '#token=token_with_trailing_slash_path',
   };
 
   const { isResetUrl, token } = parseResetPasswordUrl(mockLocation);
@@ -64,10 +67,10 @@ test('urlRouting - 2. Trailing slash normalization in pathname', () => {
   assert.strictEqual(token, 'token_with_trailing_slash_path');
 });
 
-test('urlRouting - 3. Extraction when multiple query parameters exist', () => {
+test('urlRouting - 3. Extraction when multiple fragment parameters exist', () => {
   const mockLocation = {
     pathname: '/reset-password',
-    search: '?utm_source=email&token=extracted_middle_token&ref=icds236',
+    hash: '#utm_source=email&token=extracted_middle_token&ref=icds236',
   };
 
   const { isResetUrl, token } = parseResetPasswordUrl(mockLocation);
@@ -75,10 +78,10 @@ test('urlRouting - 3. Extraction when multiple query parameters exist', () => {
   assert.strictEqual(token, 'extracted_middle_token');
 });
 
-test('urlRouting - 4. Missing query string returns isResetUrl true with token null', () => {
+test('urlRouting - 4. Missing fragment returns isResetUrl true with token null', () => {
   const mockLocation = {
     pathname: '/reset-password',
-    search: '',
+    hash: '',
   };
 
   const { isResetUrl, token } = parseResetPasswordUrl(mockLocation);
@@ -86,10 +89,10 @@ test('urlRouting - 4. Missing query string returns isResetUrl true with token nu
   assert.strictEqual(token, null);
 });
 
-test('urlRouting - 5. Empty or whitespace-only token query parameter returns token null', () => {
+test('urlRouting - 5. Empty or whitespace-only token fragment parameter returns token null', () => {
   const emptyTokenLocation = {
     pathname: '/reset-password',
-    search: '?token=',
+    hash: '#token=',
   };
   assert.deepStrictEqual(parseResetPasswordUrl(emptyTokenLocation), {
     isResetUrl: true,
@@ -98,7 +101,7 @@ test('urlRouting - 5. Empty or whitespace-only token query parameter returns tok
 
   const whitespaceTokenLocation = {
     pathname: '/reset-password',
-    search: '?token=%20%20%20',
+    hash: '#token=%20%20%20',
   };
   assert.deepStrictEqual(parseResetPasswordUrl(whitespaceTokenLocation), {
     isResetUrl: true,
@@ -106,11 +109,43 @@ test('urlRouting - 5. Empty or whitespace-only token query parameter returns tok
   });
 });
 
+test('urlRouting - 5b. Query-string token (?token=...) is rejected and ignored', () => {
+  const queryOnlyLocation = {
+    pathname: '/reset-password',
+    search: '?token=leaked_query_string_token',
+    hash: '',
+  };
+  assert.deepStrictEqual(parseResetPasswordUrl(queryOnlyLocation), {
+    isResetUrl: true,
+    token: null,
+  });
+});
+
+test('urlRouting - 5c. Duplicate token parameters in fragment are rejected (token: null)', () => {
+  const dupTokens = {
+    pathname: '/reset-password',
+    hash: '#token=first_token&token=second_token',
+  };
+  assert.deepStrictEqual(parseResetPasswordUrl(dupTokens), {
+    isResetUrl: true,
+    token: null,
+  });
+
+  const dupWithEmpty = {
+    pathname: '/reset-password',
+    hash: '#token=valid_token&token=',
+  };
+  assert.deepStrictEqual(parseResetPasswordUrl(dupWithEmpty), {
+    isResetUrl: true,
+    token: null,
+  });
+});
+
 test('urlRouting - 6. Non-reset paths return isResetUrl false', () => {
-  assert.strictEqual(parseResetPasswordUrl({ pathname: '/', search: '' }).isResetUrl, false);
-  assert.strictEqual(parseResetPasswordUrl({ pathname: '/billing', search: '?token=123' }).isResetUrl, false);
-  assert.strictEqual(parseResetPasswordUrl({ pathname: '/inventory', search: '' }).isResetUrl, false);
-  assert.strictEqual(parseResetPasswordUrl({ pathname: '/profile', search: '' }).isResetUrl, false);
+  assert.strictEqual(parseResetPasswordUrl({ pathname: '/', hash: '' }).isResetUrl, false);
+  assert.strictEqual(parseResetPasswordUrl({ pathname: '/billing', hash: '#token=123' }).isResetUrl, false);
+  assert.strictEqual(parseResetPasswordUrl({ pathname: '/inventory', hash: '' }).isResetUrl, false);
+  assert.strictEqual(parseResetPasswordUrl({ pathname: '/profile', hash: '' }).isResetUrl, false);
 });
 
 test('urlRouting - 7. Null, undefined, or malformed location safely returns isResetUrl false', () => {
@@ -123,7 +158,7 @@ test('urlRouting - 7. Null, undefined, or malformed location safely returns isRe
 // 2. History Cleansing & Navigation Tests
 // =========================================================================
 
-test('urlRouting - 8. cleanResetUrlFromHistory strips query string from address bar and history', () => {
+test('urlRouting - 8. cleanResetUrlFromHistory strips fragment and query string from address bar and history', () => {
   let replacedUrl = null;
   const mockHistory = {
     replaceState: (_state, _title, url) => {
@@ -132,11 +167,50 @@ test('urlRouting - 8. cleanResetUrlFromHistory strips query string from address 
   };
   const mockLocation = {
     pathname: '/reset-password',
-    search: '?token=super_sensitive_token_that_must_not_leak',
+    search: '?utm=email',
+    hash: '#token=super_sensitive_token_that_must_not_leak',
   };
 
   cleanResetUrlFromHistory(mockHistory, mockLocation);
   assert.strictEqual(replacedUrl, '/reset-password', 'Must replace URL with pathname only, stripping sensitive token');
+});
+
+test('urlRouting - 8b. StrictMode double-init + post-mount effect cleanup preserves extracted token', () => {
+  const mockLocation = {
+    pathname: '/reset-password',
+    search: '',
+    hash: '#token=strictmode_token_123',
+  };
+  const replaceCalls = [];
+  const mockHistory = {
+    replaceState: (_state, _title, url) => {
+      replaceCalls.push(url);
+      mockLocation.hash = '';
+      mockLocation.search = '';
+    },
+  };
+
+  // Pure initializer called twice by React StrictMode
+  const init1 = parseResetPasswordUrl(mockLocation);
+  const init2 = parseResetPasswordUrl(mockLocation);
+  assert.strictEqual(init1.token, 'strictmode_token_123');
+  assert.strictEqual(init2.token, 'strictmode_token_123');
+  assert.strictEqual(replaceCalls.length, 0, 'Initializer must not mutate history before mount effect');
+
+  // Post-mount useEffect + StrictMode effect replay
+  cleanResetUrlFromHistory(mockHistory, mockLocation);
+  cleanResetUrlFromHistory(mockHistory, mockLocation);
+  assert.deepStrictEqual(replaceCalls, ['/reset-password', '/reset-password']);
+  assert.strictEqual(mockLocation.hash, '');
+  assert.strictEqual(init2.token, 'strictmode_token_123');
+
+  // Verify App.jsx runs cleanResetUrlFromHistory inside useEffect, not inside useState
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const appSrc = fs.readFileSync(path.resolve(here, '../../App.jsx'), 'utf8');
+  const useStateMatch = appSrc.match(/useState\(\(\)\s*=>\s*\{[\s\S]*?\}\);/);
+  assert.ok(useStateMatch, 'Expected resetToken useState initializer in App.jsx');
+  assert.doesNotMatch(useStateMatch[0], /cleanResetUrlFromHistory/);
+  assert.match(appSrc, /useEffect\(\(\)\s*=>\s*\{[\s\S]*?cleanResetUrlFromHistory\(window\.history,\s*window\.location\)/);
 });
 
 test('urlRouting - 9. navigateToRoot replaces browser address bar with root /', () => {

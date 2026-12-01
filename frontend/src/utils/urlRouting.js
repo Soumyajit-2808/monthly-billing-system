@@ -1,7 +1,7 @@
 /**
  * urlRouting.js
  *
- * Lightweight URL routing and query parameter extraction helpers for public deep links
+ * Lightweight URL routing and fragment parameter extraction helpers for public deep links
  * in the Monthly Billing System (such as password reset confirmation links).
  *
  * Operates independently of the application's primary state-based tab navigation.
@@ -9,11 +9,13 @@
 
 /**
  * Detects whether the current URL targets the password reset confirmation route
- * and safely extracts the raw token from the query parameters.
+ * and safely extracts the raw token from the URL fragment (#token=...).
+ * Query-string tokens (?token=...) are intentionally ignored to prevent leakage
+ * via CDN/proxy logs and Referer headers.
  *
  * Supported formats:
- * - /reset-password?token=<raw-token>
- * - /reset-password/?token=<raw-token>
+ * - /reset-password#token=<raw-token>
+ * - /reset-password/#token=<raw-token>
  * - Any subpath ending with /reset-password
  *
  * @param {Location|Object|null} location - Location object (defaults to window.location)
@@ -34,14 +36,18 @@ export function parseResetPasswordUrl(location = typeof window !== 'undefined' ?
   }
 
   let token = null;
-  if (location.search) {
+  if (location.hash) {
     try {
-      const params = new URLSearchParams(location.search);
-      const rawToken = params.get('token');
-      if (rawToken && typeof rawToken === 'string') {
-        const trimmed = rawToken.trim();
-        if (trimmed.length > 0) {
-          token = trimmed;
+      const rawHash = String(location.hash).replace(/^#/, '');
+      const params = new URLSearchParams(rawHash);
+      const allTokens = params.getAll('token');
+      if (allTokens.length === 1) {
+        const rawToken = allTokens[0];
+        if (rawToken && typeof rawToken === 'string') {
+          const trimmed = rawToken.trim();
+          if (trimmed.length > 0) {
+            token = trimmed;
+          }
         }
       }
     } catch {
@@ -53,9 +59,9 @@ export function parseResetPasswordUrl(location = typeof window !== 'undefined' ?
 }
 
 /**
- * Removes the sensitive token parameter from browser history and the address bar
- * after safe extraction, preventing token leakage through browser history,
- * referrers, or shoulder-surfing.
+ * Removes the sensitive token fragment (and any query string) from browser history
+ * and the address bar after safe extraction, preventing token leakage through
+ * browser history, referrers, or shoulder-surfing.
  *
  * @param {History|Object|null} history - Browser History object (defaults to window.history)
  * @param {Location|Object|null} location - Browser Location object (defaults to window.location)
