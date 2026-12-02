@@ -62,6 +62,11 @@ function getActiveProvider() {
  */
 async function sendVerificationOtp(email, otp) {
 	const provider = getActiveProvider();
+	if (provider === "disabled") {
+		const err = new Error("EMAIL_DELIVERY_DISABLED: Email delivery is disabled in this environment.");
+		err.code = "EMAIL_DELIVERY_DISABLED";
+		throw err;
+	}
 	const fromAddress = process.env.EMAIL_FROM || "onboarding@resend.dev";
 	const subject = "Verify your Monthly Billing System account";
 	const html = `
@@ -163,6 +168,11 @@ async function sendPasswordResetEmail(email, resetToken, userName) {
 	}
 
 	const provider = getActiveProvider();
+	if (provider === "disabled") {
+		const err = new Error("EMAIL_DELIVERY_DISABLED: Email delivery is disabled in this environment.");
+		err.code = "EMAIL_DELIVERY_DISABLED";
+		throw err;
+	}
 	const fromAddress = process.env.EMAIL_FROM || "onboarding@resend.dev";
 	const baseUrl = resolveAppBaseUrl();
 	const resetUrl = `${baseUrl}/reset-password#token=${encodeURIComponent(resetToken.trim())}`;

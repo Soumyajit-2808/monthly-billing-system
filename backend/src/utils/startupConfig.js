@@ -266,6 +266,17 @@ function validateEmailConfig(env = process.env) {
 		throw err;
 	}
 
+	if (provider === "disabled") {
+		if (env.APP_ENV === "staging" && env.ALLOW_DISABLED_EMAIL_IN_STAGING === "true") {
+			return { provider };
+		}
+		const err = new Error(
+			"DISABLED_EMAIL_FORBIDDEN: EMAIL_PROVIDER=disabled requires APP_ENV=staging and ALLOW_DISABLED_EMAIL_IN_STAGING=true.",
+		);
+		err.code = "DISABLED_EMAIL_FORBIDDEN";
+		throw err;
+	}
+
 	if (provider !== "resend" && provider !== "smtp") {
 		const err = new Error(
 			"UNSUPPORTED_EMAIL_PROVIDER: EMAIL_PROVIDER must be 'resend' or 'smtp' in production.",
