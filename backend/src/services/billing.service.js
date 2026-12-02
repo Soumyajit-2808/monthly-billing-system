@@ -367,7 +367,24 @@ function getScheduleGroup(date, status) {
 function extractActiveGovernanceConfig(firstRow, scheduleId) {
 	let form1Norms = DEFAULT_FORM1_NORMS;
 	const activeForm1NormSetId = firstRow.active_form1_norm_set_id ?? null;
-	if (activeForm1NormSetId !== null) {
+
+	if (firstRow.arc_rice_mother !== undefined && firstRow.arc_rice_mother !== null) {
+		const parsedArc = {
+			rice_mother: Number(firstRow.arc_rice_mother),
+			rice_child: Number(firstRow.arc_rice_child),
+			dal_group2_person: Number(firstRow.arc_dal_group2_person),
+			oil_person_ml: Number(firstRow.arc_oil_person_ml),
+			salt_person: Number(firstRow.arc_salt_person),
+		};
+		for (const [k, v] of Object.entries(parsedArc)) {
+			if (!Number.isFinite(v) || v < 0) {
+				throw new Error(
+					`INVALID_ACTIVE_FORM1_NORMS: Active app_rate_configurations has invalid ${k} for schedule ${scheduleId}`,
+				);
+			}
+		}
+		form1Norms = Object.freeze(parsedArc);
+	} else if (activeForm1NormSetId !== null) {
 		if (firstRow.f1_rice_mother === undefined || firstRow.f1_rice_mother === null) {
 			throw new Error(
 				`ACTIVE_FORM1_NORM_SET_MISSING: Active norm set ${activeForm1NormSetId} missing for schedule ${scheduleId}`,
@@ -401,6 +418,7 @@ function extractActiveGovernanceConfig(firstRow, scheduleId) {
 		form1Norms,
 		activeForm1NormSetId,
 		activeForm2BatchId,
+		rateConfigVersion: firstRow.arc_version ?? null,
 	};
 }
 
@@ -436,13 +454,20 @@ async function loadMonthSchedule(monthId, dbClient = getDefaultPool()) {
 			f1ns.dal_group2_person AS f1_dal_group2_person,
 			f1ns.oil_person_ml AS f1_oil_person_ml,
 			f1ns.salt_person AS f1_salt_person,
-			f2b.id AS f2_batch_id
+			f2b.id AS f2_batch_id,
+			arc.version AS arc_version,
+			arc.rice_mother AS arc_rice_mother,
+			arc.rice_child AS arc_rice_child,
+			arc.dal_group2_person AS arc_dal_group2_person,
+			arc.oil_person_ml AS arc_oil_person_ml,
+			arc.salt_person AS arc_salt_person
 		 FROM months m
 		 LEFT JOIN schedules s ON m.schedule_id = s.id
 		 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
 		 LEFT JOIN schedule_active_governance sag ON sag.schedule_id = s.id
 		 LEFT JOIN form_1_norm_sets f1ns ON f1ns.id = sag.active_form1_norm_set_id AND f1ns.schedule_id = s.id
 		 LEFT JOIN form_2_rate_batches f2b ON f2b.id = sag.active_form2_batch_id AND f2b.schedule_id = s.id
+		 LEFT JOIN app_rate_configurations arc ON arc.schedule_id = s.id
 		 WHERE m.id = $1`,
 		[numericMonthId],
 	);
@@ -493,12 +518,19 @@ async function loadDefaultSchedule(dbClient = getDefaultPool()) {
 			f1ns.dal_group2_person AS f1_dal_group2_person,
 			f1ns.oil_person_ml AS f1_oil_person_ml,
 			f1ns.salt_person AS f1_salt_person,
-			f2b.id AS f2_batch_id
+			f2b.id AS f2_batch_id,
+			arc.version AS arc_version,
+			arc.rice_mother AS arc_rice_mother,
+			arc.rice_child AS arc_rice_child,
+			arc.dal_group2_person AS arc_dal_group2_person,
+			arc.oil_person_ml AS arc_oil_person_ml,
+			arc.salt_person AS arc_salt_person
 		 FROM schedules s
 		 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
 		 LEFT JOIN schedule_active_governance sag ON sag.schedule_id = s.id
 		 LEFT JOIN form_1_norm_sets f1ns ON f1ns.id = sag.active_form1_norm_set_id AND f1ns.schedule_id = s.id
 		 LEFT JOIN form_2_rate_batches f2b ON f2b.id = sag.active_form2_batch_id AND f2b.schedule_id = s.id
+		 LEFT JOIN app_rate_configurations arc ON arc.schedule_id = s.id
 		 WHERE s.code = $1`,
 		[DEFAULT_SCHEDULE_CODE],
 	);

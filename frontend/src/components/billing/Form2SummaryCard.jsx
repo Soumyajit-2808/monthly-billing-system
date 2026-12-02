@@ -28,7 +28,7 @@ export const Form2SummaryCard = ({ form2Summary, rateStatus = 'CURRENT' }) => {
         </div>
         <span className="badge badge-guest" style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
           <Tag size={11} />
-          <span>{rateStatus === 'CURRENT' ? t('config_rate_current') : t('config_rate_previous')}</span>
+          <span>{rateStatus === 'PREVIOUS' ? t('config_rate_previous') : t('config_rate_active_badge')}</span>
         </span>
       </div>
 

@@ -61,6 +61,8 @@ const DDL_ACTUAL_BASE_TABLES = Object.freeze([
 	"form_1_norm_sets",
 	"schedule_evidence_bindings",
 	"schedule_active_governance",
+	"app_rate_configurations",
+	"app_rate_config_history",
 ]);
 
 const DDL_ACTUAL_VIEWS = Object.freeze([
@@ -71,8 +73,8 @@ const DDL_ACTUAL_VIEWS = Object.freeze([
 // 1. Constants & Checksum Invariants
 // ============================================================================
 
-test("8G-6H - 1. CANONICAL_MIGRATIONS contains all 20 canonical migrations in exact order", () => {
-	assert.strictEqual(CANONICAL_MIGRATIONS.length, 20);
+test("8G-6H - 1. CANONICAL_MIGRATIONS contains all 23 canonical migrations in exact order", () => {
+	assert.strictEqual(CANONICAL_MIGRATIONS.length, 23);
 	assert.strictEqual(CANONICAL_MIGRATIONS[0], "001_create_user_profiles.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[7], "milestone7a_lifecycle_and_inventory.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[8], "008_schedule_and_confirmation_architecture.sql");
@@ -83,11 +85,14 @@ test("8G-6H - 1. CANONICAL_MIGRATIONS contains all 20 canonical migrations in ex
 	assert.strictEqual(CANONICAL_MIGRATIONS[17], "017_documentary_provenance_governance.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[18], "018_evidence_sod_hardening.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[19], "019_transactional_evidence_activation.sql");
+	assert.strictEqual(CANONICAL_MIGRATIONS[20], "020_persistent_rates_weights_config.sql");
+	assert.strictEqual(CANONICAL_MIGRATIONS[21], "021_billing_func_owner_governance_select.sql");
+	assert.strictEqual(CANONICAL_MIGRATIONS[22], "022_billing_func_owner_form2_rates_seq.sql");
 	assert.ok(Object.isFrozen(CANONICAL_MIGRATIONS));
 });
 
-test("8G-6H - 2. ALL_EXPECTED_TABLES contains 21 actual base tables and excludes non-existent table names", () => {
-	assert.strictEqual(ALL_EXPECTED_TABLES.length, 21);
+test("8G-6H - 2. ALL_EXPECTED_TABLES contains 23 actual base tables and excludes non-existent table names", () => {
+	assert.strictEqual(ALL_EXPECTED_TABLES.length, 23);
 	const baselineTables = [
 		"users", "schedules", "schedule_days", "form_1_rates",
 		"form_2_rates", "months", "daily_records", "holidays",

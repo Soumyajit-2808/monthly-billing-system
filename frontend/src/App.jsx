@@ -6,6 +6,7 @@ import { AlertBanner } from './components/layout/AlertBanner';
 import { AuthModal } from './components/auth/AuthModal';
 import { ResetPasswordConfirm } from './components/auth/ResetPasswordConfirm';
 import { ProfileView } from './components/profile/ProfileView';
+import { RatesWeightsView } from './components/rates/RatesWeightsView';
 import { BillingWorkspace } from './components/billing/BillingWorkspace';
 import { InventoryLedgerView } from './components/inventory/InventoryLedgerView';
 import { HistoryView } from './components/history/HistoryView';
@@ -151,6 +152,10 @@ export function App() {
             onOpenMonth={handleOpenMonthFromHistory}
             onOpenAuthModal={() => setShowAuthModal(true)}
           />
+        )}
+
+        {currentView === 'rates' && (
+          <RatesWeightsView onOpenAuthModal={() => setShowAuthModal(true)} />
         )}
 
         {currentView === 'profile' && (

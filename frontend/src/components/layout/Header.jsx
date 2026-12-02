@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
-import { FileSpreadsheet, Boxes, History, Building2, LogIn, LogOut, User, Globe, Hash } from 'lucide-react';
+import { FileSpreadsheet, Boxes, History, Building2, SlidersHorizontal, LogIn, LogOut, User, Globe, Hash } from 'lucide-react';
 
 export const Header = ({ currentView, onViewChange, onOpenAuthModal }) => {
   const { isAuthenticated, isGuest, user, profile, logout } = useAuth();
@@ -50,6 +50,14 @@ export const Header = ({ currentView, onViewChange, onOpenAuthModal }) => {
             <span>{t('nav_history')}</span>
           </button>
 
+          <button
+            type="button"
+            className={`nav-tab-btn ${currentView === 'rates' ? 'active' : ''}`}
+            onClick={() => onViewChange('rates')}
+          >
+            <SlidersHorizontal size={16} />
+            <span>{t('nav_rates')}</span>
+          </button>
           <button
             type="button"
             className={`nav-tab-btn ${currentView === 'profile' ? 'active' : ''}`}

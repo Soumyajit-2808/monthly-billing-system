@@ -64,6 +64,9 @@ const CANONICAL_MIGRATIONS = Object.freeze([
 	"017_documentary_provenance_governance.sql",
 	"018_evidence_sod_hardening.sql",
 	"019_transactional_evidence_activation.sql",
+	"020_persistent_rates_weights_config.sql",
+	"021_billing_func_owner_governance_select.sql",
+	"022_billing_func_owner_form2_rates_seq.sql",
 ]);
 
 /**
@@ -92,6 +95,8 @@ const ALL_EXPECTED_TABLES = Object.freeze([
 	"form_1_norm_sets",
 	"schedule_evidence_bindings",
 	"schedule_active_governance",
+	"app_rate_configurations",
+	"app_rate_config_history",
 ]);
 
 /**

@@ -132,7 +132,7 @@ test("8G-12B - 1. Migration 019 is registered, wrapper-compliant, and defines tr
 	const idx18 = CANONICAL_MIGRATION_SEQUENCE.indexOf("018_evidence_sod_hardening.sql");
 	const idx19 = CANONICAL_MIGRATION_SEQUENCE.indexOf("019_transactional_evidence_activation.sql");
 	assert.strictEqual(idx19, idx18 + 1);
-	assert.strictEqual(CANONICAL_MIGRATIONS[CANONICAL_MIGRATIONS.length - 1], "019_transactional_evidence_activation.sql");
+	assert.ok(CANONICAL_MIGRATIONS.includes("019_transactional_evidence_activation.sql"));
 
 	const sql = fs.readFileSync(MIGRATION_019_PATH, "utf8");
 	assert.strictEqual(prepareMigrationExecutionSql("019_transactional_evidence_activation.sql", sql), sql);

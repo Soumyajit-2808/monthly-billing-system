@@ -116,21 +116,7 @@ export const MonthConfigBar = ({
           </button>
         </div>
 
-        <div>
-          <label htmlFor="config-rate-status" style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', display: 'block', marginBottom: '0.25rem' }}>
-            {t('config_rate_status')}
-          </label>
-          <select
-            id="config-rate-status"
-            className="select-input"
-            value={rateStatus}
-            disabled={monthStatus !== 'DRAFT'}
-            onChange={(e) => onRateStatusChange(e.target.value)}
-          >
-            <option value="CURRENT">{t('config_rate_current')}</option>
-            <option value="PREVIOUS">{t('config_rate_previous')}</option>
-          </select>
-        </div>
+        {/* Rate Status selector removed in 8G-14: billing always uses the active Rates & Weights configuration */}
 
         {/* Month Status Badges */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', alignSelf: 'flex-end', marginBottom: '4px' }}>

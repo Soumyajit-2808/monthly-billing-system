@@ -4,6 +4,7 @@ import { useLocale } from '../../context/LocaleContext';
 import { holidaysApi } from '../../api/holidays.api';
 import { monthsApi } from '../../api/months.api';
 import { billingApi } from '../../api/billing.api';
+import { resolveCalculationSummary } from './billingCalculation';
 import { createInitialDailyRecords, getDaysInMonth } from '../../utils/calendar';
 import { MonthConfigBar } from './MonthConfigBar';
 import { OpeningStockPanel } from './OpeningStockPanel';
@@ -163,34 +164,16 @@ export const BillingWorkspace = ({
 
       debounceTimerRef.current = setTimeout(async () => {
         try {
-          const payload = {
-            month: Number(month),
-            year: Number(year),
-            rate_status: rateStatusToUse,
-            opening_stock: {
-              rice: Number(stockToCalc.rice || 0),
-              dal: Number(stockToCalc.dal || 0),
-              oil: Number(stockToCalc.oil || 0),
-              salt: Number(stockToCalc.salt || 0),
-            },
-            daily_records: recordsToCalc.map((r) => ({
-              date: r.date,
-              status: r.status,
-              pregnant_mothers: Number(r.pregnant_mothers || 0),
-              lactating_mothers: Number(r.lactating_mothers || 0),
-              boys_6m_3y: Number(r.boys_6m_3y || 0),
-              girls_6m_3y: Number(r.girls_6m_3y || 0),
-              boys_3y_6y: Number(r.boys_3y_6y || 0),
-              girls_3y_6y: Number(r.girls_3y_6y || 0),
-              rice_received: Number(r.rice_received || 0),
-              dal_received: Number(r.dal_received || 0),
-              oil_received: Number(r.oil_received || 0),
-              salt_received: Number(r.salt_received || 0),
-            })),
-          };
-
-          // Always calculate live preview statelessly via guest-summary API
-          const summary = await billingApi.calculateGuestSummary(payload);
+          const summary = await resolveCalculationSummary({
+            billingApi,
+            month,
+            year,
+            currentMonthId,
+            monthStatus,
+            rateStatus: rateStatusToUse,
+            openingStock: stockToCalc,
+            dailyRecords: recordsToCalc,
+          });
           if (summary && summary.status === 'ok') {
             setForm1Summary(summary.form1);
             setForm2Summary(summary.form2);
@@ -204,7 +187,7 @@ export const BillingWorkspace = ({
         }
       }, 250);
     },
-    [month, year]
+    [month, year, currentMonthId, monthStatus]
   );
 
   // Trigger calculation when inputs or rate status change
