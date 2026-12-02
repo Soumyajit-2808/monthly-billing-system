@@ -141,7 +141,7 @@ To execute migrations against the direct endpoint without permanently replacing 
 
 > [!CAUTION]
 > **PRODUCTION GO-LIVE BLOCKED — Unresolved Rate Provenance & Missing Form 2 Rates:**
-> - **Empty `form_2_rates` on Fresh Databases:** Applying `baseline_schema.sql` and migrations `001`–`018` leaves `form_2_rates` with **0 rows** (Migration `014` takes its empty-table fast path, and no migration or runtime route seeds Form 2 rates).
+> - **Empty `form_2_rates` on Fresh Databases:** Applying `baseline_schema.sql` and migrations `001`–`019` leaves `form_2_rates` with **0 rows** (Migration `014` takes its empty-table fast path, and no migration or runtime route seeds Form 2 rates).
 > - **Fail-Closed Availability Impact:** Until all **12 required `form_2_rates` rows** (`6` `CURRENT` + `6` `PREVIOUS` across `GROUP_1` and `GROUP_2` for the active schedule `ICDS_WB_CENTRE_236_STD`) are provisioned, Form 2 rate lookups and month submission (`fn_submit_month()`, `DRAFT -> SUBMITTED`) **fail closed** and remain unavailable.
 > - **Unestablished Official Rate Provenance:** Official documentary provenance for both Form 1 norms and Form 2 rates has **not yet been established**, and **no official rates or norms are supplied by this implementation**. Do not deploy to production using unverified, centre-recorded, or inferred rates.
 > - **Release Gate:** Although Migration `017` (`evidence-governance.js`) and `provision-form2-rates.js` exist, production go-live remains **blocked** until approved documentary rate evidence is supplied, `8G-12B` (Form 1/Form 2 activation) and `8G-12C` (Snapshot v3) are completed, and verified official circulars are activated.
@@ -171,12 +171,12 @@ To execute migrations against the direct endpoint without permanently replacing 
    - *(PowerShell: set `$env:DATABASE_URL = $env:DIRECT_URL` before running `node backend/scripts/bootstrap-schema.js ...`.)*
 
 3. **Run the Canonical Migration Runner (`backend/src/migrate.js`):**
-   - Apply all 19 canonical migrations (`001`–`007`, `milestone7a_lifecycle_and_inventory.sql`, `008`–`018`) against the direct unpooled endpoint:
+   - Apply all 20 canonical migrations (`001`–`007`, `milestone7a_lifecycle_and_inventory.sql`, `008`–`019`) against the direct unpooled endpoint:
      ```bash
      DATABASE_URL="$DIRECT_URL" npm --prefix backend run migrate
      ```
    - This step is fail-closed: any unregistered `.sql` file (`UNAPPROVED_MIGRATION_FILE`), checksum drift, or unmet Milestone 7A preflight invariant (`FATAL_PREFLIGHT_ABORT`) aborts atomically.
-   - Pre-existing `form_2_rate_batches` rows without `evidence_id` are classified as `LEGACY_UNVERIFIED`; new unlinked batches default to `UNLINKED_PROVISIONING` until `8G-12B` links them to `VERIFIED` `documentary_evidence`.
+   - Pre-existing `form_2_rate_batches` rows without `evidence_id` are classified as `LEGACY_UNVERIFIED`; new unlinked batches default to `UNLINKED_PROVISIONING`. Migration `019` enforces `VERIFIED` + scope-compatible evidence linkage triggers and updates `fn_submit_month()` to emit `snapshot_version: 3` when active governance pointers exist while preserving `snapshot_version: 2` when unactivated.
 
 4. **Register & Verify Documentary Evidence (`backend/scripts/evidence-governance.js`) and Provision Form 2 Rates *(Blocked Pending Official Rate Evidence & 8G-12B/8G-12C)*:**
    - Register official Form 1 / Form 2 documentary circulars in `UNVERIFIED` state, then record verification (`UNVERIFIED -> VERIFIED`, enforcing separation of duties: both `verified_by_operator != registered_by_operator` and `approver_name != registered_by_operator` after case/whitespace normalization):

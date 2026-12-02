@@ -573,6 +573,8 @@ async function provisionForm2Rates({
 
 module.exports = {
 	REQUIRED_RATE_SLOTS,
+	MAX_NUMERIC_10_2_RATE,
+	normalizeMonetaryRate,
 	validateRateManifest,
 	computePayloadSha256,
 	provisionForm2Rates,

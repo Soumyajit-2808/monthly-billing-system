@@ -640,8 +640,8 @@ test("M012-9: Existing canonical migrations (001–011) remain unaffected", () =
 });
 
 test("M012-10: Existing migration runner closed-world and checksum invariants continue to hold", () => {
-	// Assert CANONICAL_MIGRATION_SEQUENCE has 19 migrations
-	assert.equal(CANONICAL_MIGRATION_SEQUENCE.length, 19);
+	// Assert CANONICAL_MIGRATION_SEQUENCE has 20 migrations
+	assert.equal(CANONICAL_MIGRATION_SEQUENCE.length, 20);
 	assert.equal(CANONICAL_MIGRATION_SEQUENCE[0], "001_create_user_profiles.sql");
 	assert.equal(CANONICAL_MIGRATION_SEQUENCE[7], "milestone7a_lifecycle_and_inventory.sql");
 	assert.equal(CANONICAL_MIGRATION_SEQUENCE[11], "011_harden_daily_issue_confirmation_defensive_lookup.sql");
@@ -652,6 +652,7 @@ test("M012-10: Existing migration runner closed-world and checksum invariants co
 	assert.equal(CANONICAL_MIGRATION_SEQUENCE[16], "016_form2_rate_provenance.sql");
 	assert.equal(CANONICAL_MIGRATION_SEQUENCE[17], "017_documentary_provenance_governance.sql");
 	assert.equal(CANONICAL_MIGRATION_SEQUENCE[18], "018_evidence_sod_hardening.sql");
+	assert.equal(CANONICAL_MIGRATION_SEQUENCE[19], "019_transactional_evidence_activation.sql");
 	assert.ok(Object.isFrozen(CANONICAL_MIGRATION_SEQUENCE), "CANONICAL_MIGRATION_SEQUENCE must remain immutable/frozen");
 });
 

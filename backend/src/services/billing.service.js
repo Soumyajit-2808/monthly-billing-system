@@ -1,4 +1,6 @@
-const pool = require("../../db");
+function getDefaultPool() {
+	return require("../../db");
+}
 
 const DEFAULT_SCHEDULE_CODE = "ICDS_WB_CENTRE_236_STD";
 const VALID_FORM2_MENU_GROUPS = new Set(["GROUP_1", "GROUP_2"]);
@@ -32,13 +34,30 @@ function parseBillingSnapshot(rawSnapshot, rateStatus = "CURRENT", monthMeta = n
 	if (!rawSnapshot || typeof rawSnapshot !== "object" || Array.isArray(rawSnapshot)) {
 		throw new Error("INVALID_RATE_SNAPSHOT: Snapshot must be a JSON object");
 	}
-	if (rawSnapshot.snapshot_version !== 2) {
+	if (rawSnapshot.snapshot_version !== 2 && rawSnapshot.snapshot_version !== 3) {
 		throw new Error(
-			`UNSUPPORTED_SNAPSHOT_VERSION: Expected snapshot_version 2, got ${rawSnapshot.snapshot_version}`,
+			`UNSUPPORTED_SNAPSHOT_VERSION: Expected snapshot_version 2 or 3, got ${rawSnapshot.snapshot_version}`,
 		);
 	}
 	if (!["CURRENT", "PREVIOUS"].includes(rateStatus)) {
 		throw new Error(`INVALID_RATE_STATUS: Expected CURRENT or PREVIOUS, got ${rateStatus}`);
+	}
+
+	let governanceProvenance = null;
+	if (rawSnapshot.snapshot_version === 3) {
+		const gp = rawSnapshot.governance_provenance;
+		if (!gp || typeof gp !== "object" || Array.isArray(gp)) {
+			throw new Error("INVALID_RATE_SNAPSHOT: Snapshot v3 is missing governance_provenance");
+		}
+		governanceProvenance = Object.freeze({
+			active_form1_norm_set_id: gp.active_form1_norm_set_id ?? null,
+			form1_evidence_id: gp.form1_evidence_id ?? null,
+			form1_effective_date: gp.form1_effective_date ?? null,
+			active_form2_batch_id: gp.active_form2_batch_id ?? null,
+			form2_evidence_id: gp.form2_evidence_id ?? null,
+			form2_effective_date: gp.form2_effective_date ?? null,
+			form2_provenance_classification: gp.form2_provenance_classification ?? null,
+		});
 	}
 
 	const sched = rawSnapshot.schedule;
@@ -115,8 +134,9 @@ function parseBillingSnapshot(rawSnapshot, rateStatus = "CURRENT", monthMeta = n
 	}
 
 	return {
-		snapshotVersion: 2,
+		snapshotVersion: rawSnapshot.snapshot_version,
 		capturedAt: rawSnapshot.captured_at || null,
+		governanceProvenance,
 		ratesMap,
 		scheduleConfig: {
 			scheduleId,
@@ -127,6 +147,7 @@ function parseBillingSnapshot(rawSnapshot, rateStatus = "CURRENT", monthMeta = n
 			formulaVersion: monthMeta?.formulaVersion ?? null,
 			weekdayMap,
 			form1Norms,
+			governanceProvenance,
 		},
 	};
 }
@@ -186,7 +207,7 @@ function buildValidatedWeekdayMap(rows, scheduleId) {
 	return weekdayMap;
 }
 
-async function getAllForm2Rates(scheduleId, dbClient = pool) {
+async function getAllForm2Rates(scheduleId, dbClient = getDefaultPool()) {
 	const numericScheduleId = requireScheduleId(scheduleId, "getAllForm2Rates");
 
 	const result = await dbClient.query(
@@ -229,7 +250,7 @@ async function getForm2Rate(
 	rateStatus,
 	menuGroup,
 	scheduleId,
-	dbClient = pool,
+	dbClient = getDefaultPool(),
 ) {
 	const numericScheduleId = requireScheduleId(scheduleId, "getForm2Rate");
 	const validMenuGroup = validateMenuGroup(menuGroup, "getForm2Rate");
@@ -343,6 +364,46 @@ function getScheduleGroup(date, status) {
 	return null;
 }
 
+function extractActiveGovernanceConfig(firstRow, scheduleId) {
+	let form1Norms = DEFAULT_FORM1_NORMS;
+	const activeForm1NormSetId = firstRow.active_form1_norm_set_id ?? null;
+	if (activeForm1NormSetId !== null) {
+		if (firstRow.f1_rice_mother === undefined || firstRow.f1_rice_mother === null) {
+			throw new Error(
+				`ACTIVE_FORM1_NORM_SET_MISSING: Active norm set ${activeForm1NormSetId} missing for schedule ${scheduleId}`,
+			);
+		}
+		const parsed = {
+			rice_mother: Number(firstRow.f1_rice_mother),
+			rice_child: Number(firstRow.f1_rice_child),
+			dal_group2_person: Number(firstRow.f1_dal_group2_person),
+			oil_person_ml: Number(firstRow.f1_oil_person_ml),
+			salt_person: Number(firstRow.f1_salt_person),
+		};
+		for (const [k, v] of Object.entries(parsed)) {
+			if (!Number.isFinite(v) || v < 0) {
+				throw new Error(
+					`INVALID_ACTIVE_FORM1_NORMS: Active norm set ${activeForm1NormSetId} has invalid ${k}`,
+				);
+			}
+		}
+		form1Norms = Object.freeze(parsed);
+	}
+
+	const activeForm2BatchId = firstRow.active_form2_batch_id ?? null;
+	if (activeForm2BatchId !== null && (firstRow.f2_batch_id === undefined || firstRow.f2_batch_id === null)) {
+		throw new Error(
+			`ACTIVE_FORM2_BATCH_MISSING: Active Form 2 batch ${activeForm2BatchId} missing for schedule ${scheduleId}`,
+		);
+	}
+
+	return {
+		form1Norms,
+		activeForm1NormSetId,
+		activeForm2BatchId,
+	};
+}
+
 /**
  * Loads authoritative schedule configuration, calendar metadata, and formula version for a month.
  *
@@ -350,7 +411,7 @@ function getScheduleGroup(date, status) {
  * @param {import('pg').Pool|import('pg').PoolClient} [dbClient=pool] - PostgreSQL pool or client.
  * @returns {Promise<object>} Schedule metadata and weekday mapping.
  */
-async function loadMonthSchedule(monthId, dbClient = pool) {
+async function loadMonthSchedule(monthId, dbClient = getDefaultPool()) {
 	const numericMonthId = Number(monthId);
 	if (!Number.isInteger(numericMonthId) || numericMonthId <= 0) {
 		throw new Error(`INVALID_MONTH_ID: Expected positive integer, got ${monthId}`);
@@ -367,10 +428,21 @@ async function loadMonthSchedule(monthId, dbClient = pool) {
 			s.name AS schedule_name,
 			s.is_active AS schedule_is_active,
 			sd.weekday,
-			sd.menu_group
+			sd.menu_group,
+			sag.active_form1_norm_set_id,
+			sag.active_form2_batch_id,
+			f1ns.rice_mother AS f1_rice_mother,
+			f1ns.rice_child AS f1_rice_child,
+			f1ns.dal_group2_person AS f1_dal_group2_person,
+			f1ns.oil_person_ml AS f1_oil_person_ml,
+			f1ns.salt_person AS f1_salt_person,
+			f2b.id AS f2_batch_id
 		 FROM months m
 		 LEFT JOIN schedules s ON m.schedule_id = s.id
 		 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
+		 LEFT JOIN schedule_active_governance sag ON sag.schedule_id = s.id
+		 LEFT JOIN form_1_norm_sets f1ns ON f1ns.id = sag.active_form1_norm_set_id AND f1ns.schedule_id = s.id
+		 LEFT JOIN form_2_rate_batches f2b ON f2b.id = sag.active_form2_batch_id AND f2b.schedule_id = s.id
 		 WHERE m.id = $1`,
 		[numericMonthId],
 	);
@@ -385,6 +457,7 @@ async function loadMonthSchedule(monthId, dbClient = pool) {
 	}
 
 	const weekdayMap = buildValidatedWeekdayMap(result.rows, first.schedule_id);
+	const govConfig = extractActiveGovernanceConfig(first, first.schedule_id);
 
 	return {
 		monthId: first.month_id,
@@ -395,6 +468,7 @@ async function loadMonthSchedule(monthId, dbClient = pool) {
 		calendarRevision: first.calendar_revision,
 		formulaVersion: first.formula_version,
 		weekdayMap,
+		...govConfig,
 	};
 }
 
@@ -403,7 +477,7 @@ async function loadMonthSchedule(monthId, dbClient = pool) {
  * Looks up purely by canonical code ('ICDS_WB_CENTRE_236_STD'), failing closed if missing,
  * inactive, or incomplete.
  */
-async function loadDefaultSchedule(dbClient = pool) {
+async function loadDefaultSchedule(dbClient = getDefaultPool()) {
 	const result = await dbClient.query(
 		`SELECT
 			s.id AS schedule_id,
@@ -411,9 +485,20 @@ async function loadDefaultSchedule(dbClient = pool) {
 			s.name AS schedule_name,
 			s.is_active AS schedule_is_active,
 			sd.weekday,
-			sd.menu_group
+			sd.menu_group,
+			sag.active_form1_norm_set_id,
+			sag.active_form2_batch_id,
+			f1ns.rice_mother AS f1_rice_mother,
+			f1ns.rice_child AS f1_rice_child,
+			f1ns.dal_group2_person AS f1_dal_group2_person,
+			f1ns.oil_person_ml AS f1_oil_person_ml,
+			f1ns.salt_person AS f1_salt_person,
+			f2b.id AS f2_batch_id
 		 FROM schedules s
 		 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
+		 LEFT JOIN schedule_active_governance sag ON sag.schedule_id = s.id
+		 LEFT JOIN form_1_norm_sets f1ns ON f1ns.id = sag.active_form1_norm_set_id AND f1ns.schedule_id = s.id
+		 LEFT JOIN form_2_rate_batches f2b ON f2b.id = sag.active_form2_batch_id AND f2b.schedule_id = s.id
 		 WHERE s.code = $1`,
 		[DEFAULT_SCHEDULE_CODE],
 	);
@@ -432,6 +517,7 @@ async function loadDefaultSchedule(dbClient = pool) {
 	}
 
 	const weekdayMap = buildValidatedWeekdayMap(result.rows, first.schedule_id);
+	const govConfig = extractActiveGovernanceConfig(first, first.schedule_id);
 
 	return {
 		scheduleId: first.schedule_id,
@@ -441,6 +527,7 @@ async function loadDefaultSchedule(dbClient = pool) {
 		calendarRevision: "1.0",
 		formulaVersion: "1.0",
 		weekdayMap,
+		...govConfig,
 	};
 }
 
@@ -640,7 +727,7 @@ async function calculateForm2Commodity(
 	rateStatus = "CURRENT",
 	ratesMap = null,
 	scheduleConfig = null,
-	dbClient = pool,
+	dbClient = getDefaultPool(),
 ) {
 	const scheduleGroup = scheduleConfig
 		? resolveScheduleGroup(record, scheduleConfig)
@@ -679,7 +766,7 @@ async function calculateForm2DailySummary(
 	rateStatus = "CURRENT",
 	ratesMap = null,
 	scheduleConfig = null,
-	dbClient = pool,
+	dbClient = getDefaultPool(),
 ) {
 	const scheduleGroup = scheduleConfig
 		? resolveScheduleGroup(record, scheduleConfig)
@@ -758,7 +845,7 @@ async function calculateMonthlyForm2Summary(
 	rateStatus = "CURRENT",
 	ratesMap = null,
 	scheduleConfig = null,
-	dbClient = pool,
+	dbClient = getDefaultPool(),
 ) {
 	let activeRatesMap = ratesMap;
 	if (!activeRatesMap) {
@@ -853,7 +940,7 @@ async function calculateForm2DailyLedger(
 	rateStatus = "CURRENT",
 	ratesMap = null,
 	scheduleConfig = null,
-	dbClient = pool,
+	dbClient = getDefaultPool(),
 ) {
 	let activeRatesMap = ratesMap;
 	if (!activeRatesMap) {

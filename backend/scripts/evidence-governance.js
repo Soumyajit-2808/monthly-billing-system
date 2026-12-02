@@ -40,6 +40,12 @@ const {
 	rejectDocumentaryEvidence,
 	inspectDocumentaryEvidence,
 } = require("../src/services/evidence-governance.service");
+const {
+	validateForm1ActivationInput,
+	validateForm2ActivationInput,
+	activateForm1NormSet,
+	activateForm2RateBatch,
+} = require("../src/services/evidence-activation.service");
 
 function printUsage() {
 	console.log(`
@@ -54,10 +60,15 @@ Actions:
   verify                    Verify UNVERIFIED evidence -> VERIFIED (requires approver & SoD)
   reject                    Reject UNVERIFIED evidence -> REJECTED
   inspect                   Inspect evidence records (--evidence-id <id> optional)
+  activate-form1            Transactionally activate a Form 1 norm set for a schedule
+  activate-form2            Transactionally activate a Form 2 rate batch for a schedule
 
 Options:
-  --action, -a <name>       Operation: register | verify | reject | inspect (required)
-  --file, -f <path>         JSON file for register/verify/reject payload
+  --action, -a <name>       Operation: register | verify | reject | inspect | activate-form1 | activate-form2 (required)
+  --file, -f <path>         JSON file for register/verify/reject/activate payload
+  --schedule-code <code>    Target schedule code (activate-form1, activate-form2)
+  --batch-id <id>           Existing Form 2 rate batch ID (activate-form2)
+  --allow-backdated-override  Allow activation with earlier effective_date than active binding
   --evidence-id <id>        Target documentary_evidence ID (verify, reject, inspect)
   --operator <text>         Operator identity executing the CLI action
   --reason <text>           Administrative justification / rejection reason
@@ -79,6 +90,9 @@ function parseCliArgs(argv) {
 			action: { type: "string", short: "a" },
 			file: { type: "string", short: "f" },
 			"evidence-id": { type: "string" },
+			"schedule-code": { type: "string" },
+			"batch-id": { type: "string" },
+			"allow-backdated-override": { type: "boolean", default: false },
 			operator: { type: "string" },
 			reason: { type: "string" },
 			"approver-name": { type: "string" },
@@ -115,8 +129,10 @@ function loadOptionalJsonFile(filePath) {
 
 function buildActionPayload(values) {
 	const action = String(values.action || "").trim().toLowerCase();
-	if (!["register", "verify", "reject", "inspect"].includes(action)) {
-		const err = new Error("INVALID_ACTION: --action must be register, verify, reject, or inspect.");
+	if (!["register", "verify", "reject", "inspect", "activate-form1", "activate-form2"].includes(action)) {
+		const err = new Error(
+			"INVALID_ACTION: --action must be register, verify, reject, inspect, activate-form1, or activate-form2.",
+		);
 		err.code = "INVALID_ACTION";
 		err.exitCode = ExitCode.TARGET_VALIDATION_ERROR;
 		throw err;
@@ -124,6 +140,9 @@ function buildActionPayload(values) {
 	const fileData = loadOptionalJsonFile(values.file);
 	const merged = { ...fileData };
 	if (values["evidence-id"] !== undefined) merged.evidence_id = values["evidence-id"];
+	if (values["schedule-code"] !== undefined) merged.schedule_code = values["schedule-code"];
+	if (values["batch-id"] !== undefined) merged.batch_id = values["batch-id"];
+	if (values["allow-backdated-override"]) merged.allow_backdated_override = true;
 	if (values.operator !== undefined) merged.operator_identity = values.operator;
 	if (values.reason !== undefined) merged.reason = values.reason;
 	if (values["approver-name"] !== undefined) merged.approver_name = values["approver-name"];
@@ -134,6 +153,8 @@ function buildActionPayload(values) {
 	if (action === "register") validateEvidenceRegistrationInput(merged);
 	if (action === "verify") validateVerificationInput(merged);
 	if (action === "reject") validateRejectionInput(merged);
+	if (action === "activate-form1") validateForm1ActivationInput(merged);
+	if (action === "activate-form2") validateForm2ActivationInput(merged);
 	if (action === "inspect" && merged.evidence_id !== undefined && merged.evidence_id !== null) {
 		merged.evidence_id = requirePositiveInt(merged.evidence_id, "evidence_id");
 	}
@@ -192,6 +213,12 @@ async function runCli(argv, deps = {}) {
 			log(JSON.stringify(res, null, 2));
 		} else if (actionSpec.action === "reject") {
 			const res = await rejectDocumentaryEvidence({ client, input: actionSpec.payload, dryRun });
+			log(JSON.stringify(res, null, 2));
+		} else if (actionSpec.action === "activate-form1") {
+			const res = await activateForm1NormSet({ client, input: actionSpec.payload, dryRun });
+			log(JSON.stringify(res, null, 2));
+		} else if (actionSpec.action === "activate-form2") {
+			const res = await activateForm2RateBatch({ client, input: actionSpec.payload, dryRun });
 			log(JSON.stringify(res, null, 2));
 		} else {
 			const res = await inspectDocumentaryEvidence({

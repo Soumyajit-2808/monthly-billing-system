@@ -71,8 +71,8 @@ const DDL_ACTUAL_VIEWS = Object.freeze([
 // 1. Constants & Checksum Invariants
 // ============================================================================
 
-test("8G-6H - 1. CANONICAL_MIGRATIONS contains all 19 canonical migrations in exact order", () => {
-	assert.strictEqual(CANONICAL_MIGRATIONS.length, 19);
+test("8G-6H - 1. CANONICAL_MIGRATIONS contains all 20 canonical migrations in exact order", () => {
+	assert.strictEqual(CANONICAL_MIGRATIONS.length, 20);
 	assert.strictEqual(CANONICAL_MIGRATIONS[0], "001_create_user_profiles.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[7], "milestone7a_lifecycle_and_inventory.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[8], "008_schedule_and_confirmation_architecture.sql");
@@ -82,6 +82,7 @@ test("8G-6H - 1. CANONICAL_MIGRATIONS contains all 19 canonical migrations in ex
 	assert.strictEqual(CANONICAL_MIGRATIONS[16], "016_form2_rate_provenance.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[17], "017_documentary_provenance_governance.sql");
 	assert.strictEqual(CANONICAL_MIGRATIONS[18], "018_evidence_sod_hardening.sql");
+	assert.strictEqual(CANONICAL_MIGRATIONS[19], "019_transactional_evidence_activation.sql");
 	assert.ok(Object.isFrozen(CANONICAL_MIGRATIONS));
 });
 

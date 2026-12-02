@@ -136,7 +136,7 @@ test("8G-12A - 1. Migration 017 is registered, wrapper-compliant, and enforces S
 	const idx18 = CANONICAL_MIGRATION_SEQUENCE.indexOf("018_evidence_sod_hardening.sql");
 	assert.strictEqual(idx17, idx16 + 1);
 	assert.strictEqual(idx18, idx17 + 1);
-	assert.strictEqual(CANONICAL_MIGRATIONS[CANONICAL_MIGRATIONS.length - 1], "018_evidence_sod_hardening.sql");
+	assert.ok(CANONICAL_MIGRATIONS.includes("018_evidence_sod_hardening.sql"));
 	assert.ok(fs.existsSync(MIGRATION_018_PATH), "018_evidence_sod_hardening.sql must exist");
 	const sql018 = fs.readFileSync(MIGRATION_018_PATH, "utf8");
 	assert.strictEqual(prepareMigrationExecutionSql("018_evidence_sod_hardening.sql", sql018), sql018);
