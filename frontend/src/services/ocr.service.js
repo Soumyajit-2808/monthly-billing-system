@@ -1,4 +1,5 @@
 import { extractProfileFields, mergeExtractedFields } from '../utils/ocrExtractor.js';
+import { extractForm1Fields, extractForm2Fields } from '../utils/formOcrExtractor.js';
 
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB per file limit
 export const MAX_COMBINED_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB total upload limit
@@ -359,6 +360,75 @@ export async function processDocumentsWithOcr(files, onProgress) {
       try {
         await worker.terminate();
       } catch (termErr) {
+        // Silently swallow termination errors on cleanup
+      }
+    }
+  }
+}
+
+/**
+ * Processes uploaded physical Form 1 or Form 2 images locally in the browser
+ * using Tesseract.js (ben+eng), returning structured extracted fields and
+ * cleaning up the worker immediately after processing.
+ */
+export async function processFormDocumentsWithOcr(files, formType = 'FORM_1', onProgress) {
+  const batchCheck = validateUploadBatch(files);
+  if (!batchCheck.isValid) {
+    throw new Error(batchCheck.errorKey);
+  }
+
+  for (const file of files) {
+    const sigCheck = await validateFileSignature(file);
+    if (!sigCheck.isValid) {
+      throw new Error(sigCheck.errorKey);
+    }
+  }
+
+  let worker = null;
+  const rawResults = [];
+
+  try {
+    worker = await createLocalWorker((m) => {
+      if (onProgress && m.status === 'recognizing text') {
+        onProgress({ status: 'recognizing', percent: m.progress || 0 });
+      }
+    });
+
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      if (onProgress) {
+        onProgress({ currentDoc: i + 1, totalDocs: files.length, status: 'preprocessing', percent: 0 });
+      }
+      const processed = await downscaleImageIfNeeded(file);
+      const { data } = await worker.recognize(processed, {}, { tsv: true, text: true });
+      rawResults.push({
+        fileName: file.name,
+        text: data?.text || '',
+        tsv: data?.tsv || '',
+        confidence: typeof data?.confidence === 'number' ? data.confidence : 0,
+      });
+    }
+
+    const combinedText = rawResults.map((r) => r.text).join('\n');
+    const combinedTsv = rawResults.map((r) => r.tsv).join('\n');
+    const avgConfidence = rawResults.length > 0
+      ? rawResults.reduce((sum, r) => sum + r.confidence, 0) / rawResults.length
+      : 0;
+
+    const extracted = formType === 'FORM_2'
+      ? extractForm2Fields({ text: combinedText, confidence: avgConfidence })
+      : extractForm1Fields({ text: combinedText, tsv: combinedTsv, confidence: avgConfidence });
+
+    if (onProgress) {
+      onProgress({ currentDoc: files.length, totalDocs: files.length, status: 'complete', percent: 1.0 });
+    }
+
+    return { formType, rawResults, extracted };
+  } finally {
+    if (worker) {
+      try {
+        await worker.terminate();
+      } catch {
         // Silently swallow termination errors on cleanup
       }
     }

@@ -17,6 +17,8 @@ import { AlertBanner } from '../layout/AlertBanner';
 import { DeleteMonthModal } from '../history/DeleteMonthModal';
 import { PrintModal } from '../print/PrintModal';
 import { LifecycleModal } from './LifecycleModal';
+import { FormOcrReviewModal } from './FormOcrReviewModal';
+import { validateFormOcrApplication } from '../../utils/formOcrExtractor';
 import { createRequestSequencer, loadSequencedMonth } from '../../utils/requestSequencer';
 
 export const BillingWorkspace = ({
@@ -43,6 +45,7 @@ export const BillingWorkspace = ({
     oil: 0,
     salt: 0,
   });
+  const [isFormOcrOpen, setIsFormOcrOpen] = useState(false);
   const [dailyRecords, setDailyRecords] = useState([]);
   const [holidays, setHolidays] = useState([]);
 
@@ -671,6 +674,18 @@ export const BillingWorkspace = ({
       />
 
       {/* Quick Fill Tool (DRAFT only) */}
+      {!isReadOnly && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setIsFormOcrOpen(true)}
+          >
+            {t('form_ocr_import_btn')}
+          </button>
+        </div>
+      )}
+
       <QuickFillBar
         isOpen={isQuickFillOpen && monthStatus === 'DRAFT'}
         onClose={() => setIsQuickFillOpen(false)}
@@ -752,6 +767,46 @@ export const BillingWorkspace = ({
         onClose={() => setLifecycleModal((prev) => ({ ...prev, isOpen: false }))}
         onConfirm={handleConfirmLifecycle}
         isProcessing={isProcessingLifecycle}
+      />
+
+      <FormOcrReviewModal
+        isOpen={isFormOcrOpen}
+        onClose={() => setIsFormOcrOpen(false)}
+        isReadOnly={isReadOnly}
+        onApplyForm1={({ openingStock: nextOpening, dailyRows }) => {
+          if (isReadOnly) return;
+          const validation = validateFormOcrApplication({ openingStock: nextOpening, dailyRows, month, year });
+          if (!validation.isValid) {
+            return;
+          }
+          if (nextOpening) {
+            setOpeningStock((prev) => ({
+              rice: nextOpening.rice !== '' ? Number(nextOpening.rice) : prev.rice,
+              dal: nextOpening.dal !== '' ? Number(nextOpening.dal) : prev.dal,
+              oil: nextOpening.oil !== '' ? Number(nextOpening.oil) : prev.oil,
+              salt: nextOpening.salt !== '' ? Number(nextOpening.salt) : prev.salt,
+            }));
+          }
+          if (Array.isArray(dailyRows) && dailyRows.length > 0) {
+            setDailyRecords((prev) =>
+              prev.map((rec) => {
+                const dayNum = Number(String(rec.date || '').split('-')[2]);
+                const match = dailyRows.find((r) => r.day === dayNum);
+                if (!match) return rec;
+                return {
+                  ...rec,
+                  status: match.status || rec.status,
+                  pregnant_mothers: match.pregnant_mothers !== '' ? Number(match.pregnant_mothers) : rec.pregnant_mothers,
+                  lactating_mothers: match.lactating_mothers !== '' ? Number(match.lactating_mothers) : rec.lactating_mothers,
+                  boys_6m_3y: match.boys_6m_3y !== '' ? Number(match.boys_6m_3y) : rec.boys_6m_3y,
+                  girls_6m_3y: match.girls_6m_3y !== '' ? Number(match.girls_6m_3y) : rec.girls_6m_3y,
+                  boys_3y_6y: match.boys_3y_6y !== '' ? Number(match.boys_3y_6y) : rec.boys_3y_6y,
+                  girls_3y_6y: match.girls_3y_6y !== '' ? Number(match.girls_3y_6y) : rec.girls_3y_6y,
+                };
+              }),
+            );
+          }
+        }}
       />
     </div>
   );
