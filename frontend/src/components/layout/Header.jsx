@@ -1,15 +1,95 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLocale } from '../../context/LocaleContext';
-import { FileSpreadsheet, Boxes, History, Building2, SlidersHorizontal, LogIn, LogOut, User, Globe, Hash } from 'lucide-react';
+import { FileSpreadsheet, Boxes, History, Building2, SlidersHorizontal, LogIn, LogOut, User, Globe, Hash, Menu, X } from 'lucide-react';
 
 export const Header = ({ currentView, onViewChange, onOpenAuthModal }) => {
   const { isAuthenticated, isGuest, user, profile, logout } = useAuth();
   const { language, setLanguage, digitPreference, setDigitPreference, t, formatDigits } = useLocale();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
     <header className="app-header">
-      <div className="header-container">
+      <div className="mobile-only">
+        <div className="header-mobile-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+            <div className="brand-icon" style={{ width: '32px', height: '32px', fontSize: '0.8rem', flexShrink: 0 }}>
+              <span>MB</span>
+            </div>
+            <span style={{ fontWeight: 700, fontSize: '0.95rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {t('app_title')}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav-drawer"
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            style={{ padding: '0.4rem 0.65rem', minWidth: '44px', minHeight: '44px' }}
+          >
+            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </div>
+
+        {mobileMenuOpen && (
+          <div id="mobile-nav-drawer" className="header-mobile-drawer">
+            <nav aria-label="Mobile Navigation" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              {[
+                { id: 'billing', label: t('nav_workspace') },
+                { id: 'inventory', label: t('nav_inventory') },
+                { id: 'history', label: t('nav_history') },
+                { id: 'rates', label: t('nav_rates_weights') },
+                { id: 'profile', label: t('nav_profile') },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`nav-tab-btn ${currentView === item.id ? 'active' : ''}`}
+                  onClick={() => {
+                    onViewChange(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </nav>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setLanguage(language === 'en' ? 'bn' : 'en')}
+              >
+                <Globe size={16} />
+                <span>{language === 'en' ? 'বাংলা' : 'English'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setDigitPreference(digitPreference === 'en' ? 'bn' : 'en')}
+              >
+                <Hash size={16} />
+                <span>{digitPreference === 'en' ? '০-৯' : '0-9'}</span>
+              </button>
+              {isAuthenticated ? (
+                <button type="button" className="btn btn-secondary" onClick={logout}>
+                  <LogOut size={16} />
+                  <span>{t('nav_logout')}</span>
+                </button>
+              ) : (
+                <button type="button" className="btn btn-primary" onClick={onOpenAuthModal}>
+                  <LogIn size={16} />
+                  <span>{t('nav_login')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="header-container desktop-only">
         {/* Brand */}
         <div className="brand-section">
           <div className="brand-icon">

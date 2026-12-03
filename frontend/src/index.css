@@ -1684,3 +1684,164 @@ body {
   font-size: 7.2pt;
   font-weight: 700;
 }
+
+/* ==========================================================================
+   MOBILE RESPONSIVENESS PASS (< 768px)
+   ========================================================================== */
+.mobile-only {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .desktop-only {
+    display: none !important;
+  }
+
+  .mobile-only {
+    display: block;
+  }
+
+  .app-header {
+    padding: 0.5rem 0.75rem !important;
+  }
+
+  .header-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 48px;
+    gap: 0.5rem;
+  }
+
+  .header-mobile-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 0.75rem;
+    margin-top: 0.5rem;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .app-main,
+  .billing-workspace {
+    padding-left: 0.5rem !important;
+    padding-right: 0.5rem !important;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  button,
+  .btn,
+  select,
+  input[type="text"],
+  input[type="number"] {
+    min-height: 44px;
+  }
+
+  .daily-cards-mobile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .daily-card {
+    border: 1px solid var(--color-border);
+    border-radius: 0.5rem;
+    padding: 0.75rem;
+    background: var(--color-surface, #fff);
+  }
+
+  .daily-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .daily-card-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .daily-card-field label {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    margin-bottom: 0.25rem;
+  }
+
+  .daily-card-field input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.4rem 0.5rem;
+    font-size: 0.95rem;
+  }
+}
+
+/* ==========================================================================
+   MOBILE PASS 2: OCR MODAL & RATES/WEIGHTS (< 768px)
+   ========================================================================== */
+.ocr-modal-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .ocr-modal-grid.has-preview {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .ocr-modal-dialog {
+    max-height: 92dvh !important;
+    padding: 0.85rem !important;
+  }
+
+  .ocr-opening-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .ocr-daily-row-inputs {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 0.4rem !important;
+  }
+
+  .ocr-daily-row-inputs input {
+    width: 100% !important;
+    box-sizing: border-box;
+  }
+
+  .ocr-modal-footer {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.5rem !important;
+  }
+}
+
+/* ==========================================================================
+   MOBILE PASS 3: RATES & WEIGHTS (< 768px)
+   ========================================================================== */
+@media (max-width: 767px) {
+  .rates-grid-responsive {
+    grid-template-columns: 1fr !important;
+  }
+
+  .rates-table-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+}

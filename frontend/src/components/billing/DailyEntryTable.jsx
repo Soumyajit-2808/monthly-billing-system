@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useLocale } from '../../context/LocaleContext';
 import { SafeNumberInput } from '../common/SafeNumberInput';
 
@@ -9,6 +9,7 @@ export const DailyEntryTable = ({
   isReadOnly = false,
 }) => {
   const tableRef = useRef(null);
+  const [expandedDate, setExpandedDate] = useState(null);
   const { t, formatDigits, formatHeadcount, formatQty, getDayShortName } = useLocale();
 
   // Keyboard navigation handler for Arrow keys, Enter, Tab
@@ -56,7 +57,75 @@ export const DailyEntryTable = ({
   };
 
   return (
-    <div className="daily-table-container" ref={tableRef}>
+    <>
+      <div className="mobile-only daily-cards-mobile" aria-label="Daily Billing Cards">
+        {records.map((rec, index) => {
+          const wd = new Date(`${rec.date}T00:00:00`).getDay();
+          const isG1 = [1, 3, 5].includes(wd);
+          const groupLabel = rec.status === 'WORKING' ? (isG1 ? 'Group 1' : 'Group 2') : 'Holiday';
+          const isExpanded = expandedDate === rec.date;
+          return (
+            <div key={rec.date} className="daily-card">
+              <div className="daily-card-header">
+                <div>
+                  <strong>{formatDigits(rec.date)}</strong> ({getDayShortName(rec.date)})
+                  <span style={{ marginLeft: '0.4rem', fontSize: '0.75rem', padding: '0.1rem 0.4rem', borderRadius: '0.25rem', background: isG1 ? '#dbeafe' : '#fef3c7' }}>
+                    {groupLabel}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={isReadOnly}
+                    onClick={() => onToggleStatus(index)}
+                    style={{ padding: '0.35rem 0.6rem', fontSize: '0.8rem' }}
+                  >
+                    {rec.status === 'WORKING' ? t('status_working') : t('status_holiday')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    aria-expanded={isExpanded}
+                    onClick={() => setExpandedDate(isExpanded ? null : rec.date)}
+                    style={{ padding: '0.35rem 0.6rem', fontSize: '0.8rem', minWidth: '44px', minHeight: '44px' }}
+                  >
+                    {isExpanded ? '▲' : '▼'}
+                  </button>
+                </div>
+              </div>
+              {isExpanded && (
+                <div className="daily-card-grid">
+                  {[
+                    ['pregnant_mothers', t('hc_pregnant'), true],
+                    ['lactating_mothers', t('hc_lactating'), true],
+                    ['boys_6m_3y', t('hc_boys_6m3y'), true],
+                    ['girls_6m_3y', t('hc_girls_6m3y'), true],
+                    ['boys_3y_6y', t('hc_boys_3y6y'), true],
+                    ['girls_3y_6y', t('hc_girls_3y6y'), true],
+                    ['rice_received', t('rec_rice'), false],
+                    ['dal_received', t('rec_dal'), false],
+                    ['oil_received', t('rec_oil'), false],
+                    ['salt_received', t('rec_salt'), false],
+                  ].map(([field, label, isInt]) => (
+                    <div key={field} className="daily-card-field">
+                      <label>{label}</label>
+                      <SafeNumberInput
+                        value={rec[field]}
+                        isInteger={isInt}
+                        disabled={isReadOnly || (isInt && rec.status !== 'WORKING')}
+                        onChange={(val, isValid) => handleCellChange(index, field, val, isValid)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="daily-table-container desktop-only" ref={tableRef}>
       <table className="daily-table" aria-label="Daily Billing Spreadsheet">
         <thead>
           <tr>
@@ -316,5 +385,6 @@ export const DailyEntryTable = ({
         </tbody>
       </table>
     </div>
+    </>
   );
 };
