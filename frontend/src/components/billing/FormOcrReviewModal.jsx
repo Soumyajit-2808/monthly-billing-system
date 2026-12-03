@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Upload, CheckCircle2, AlertTriangle, HelpCircle } from 'lucide-react';
 import { useLocale } from '../../context/LocaleContext';
 import { processFormDocumentsWithOcr } from '../../services/ocr.service';
-import { EXTRACTION_STATUS } from '../../utils/formOcrExtractor';
+import { EXTRACTION_STATUS, validateFormOcrApplication } from '../../utils/formOcrExtractor';
 
 const STATUS_BADGE_MAP = {
   [EXTRACTION_STATUS.RECOGNIZED]: { key: 'form_ocr_status_recognized', color: '#15803d', Icon: CheckCircle2 },
@@ -99,6 +99,11 @@ export function FormOcrReviewModal({ isOpen, onClose, onApplyForm1, isReadOnly =
   const handleApply = () => {
     if (isReadOnly || !extracted) return;
     if (extracted.formType === 'FORM_1' && onApplyForm1) {
+      const validation = validateFormOcrApplication({ openingStock: editedOpening, dailyRows: editedRows });
+      if (!validation.isValid) {
+        setErrorMsg(validation.errors.join('; '));
+        return;
+      }
       onApplyForm1({
         openingStock: editedOpening,
         dailyRows: editedRows,
@@ -175,6 +180,12 @@ export function FormOcrReviewModal({ isOpen, onClose, onApplyForm1, isReadOnly =
             {isProcessing ? t('form_ocr_running') : t('form_ocr_run_btn')}
           </button>
         </div>
+
+        {files.length > 0 && !extracted && !isProcessing && (
+          <div style={{ fontSize: '0.82rem', color: '#b45309', marginBottom: '0.75rem' }}>
+            Image selected. Click &quot;{t('form_ocr_run_btn')}&quot; to extract values before applying.
+          </div>
+        )}
 
         {errorMsg && (
           <div role="alert" style={{ color: '#b91c1c', fontSize: '0.85rem', marginBottom: '0.75rem' }}>

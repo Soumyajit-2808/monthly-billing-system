@@ -94,15 +94,29 @@ export const DailyEntryTable = ({
                   </button>
                 </div>
               </div>
+              <div className="daily-card-grid">
+                {[
+                  ['pregnant_mothers', t('hc_pregnant'), true],
+                  ['lactating_mothers', t('hc_lactating'), true],
+                  ['boys_6m_3y', t('hc_boys_6m3y'), true],
+                  ['girls_6m_3y', t('hc_girls_6m3y'), true],
+                  ['boys_3y_6y', t('hc_boys_3y6y'), true],
+                  ['girls_3y_6y', t('hc_girls_3y6y'), true],
+                ].map(([field, label, isInt]) => (
+                  <div key={field} className="daily-card-field">
+                    <label>{label}</label>
+                    <SafeNumberInput
+                      value={rec[field]}
+                      isInteger={isInt}
+                      disabled={isReadOnly || (isInt && rec.status !== 'WORKING')}
+                      onChange={(val, isValid) => handleCellChange(index, field, val, isValid)}
+                    />
+                  </div>
+                ))}
+              </div>
               {isExpanded && (
                 <div className="daily-card-grid">
                   {[
-                    ['pregnant_mothers', t('hc_pregnant'), true],
-                    ['lactating_mothers', t('hc_lactating'), true],
-                    ['boys_6m_3y', t('hc_boys_6m3y'), true],
-                    ['girls_6m_3y', t('hc_girls_6m3y'), true],
-                    ['boys_3y_6y', t('hc_boys_3y6y'), true],
-                    ['girls_3y_6y', t('hc_girls_3y6y'), true],
                     ['rice_received', t('rec_rice'), false],
                     ['dal_received', t('rec_dal'), false],
                     ['oil_received', t('rec_oil'), false],
