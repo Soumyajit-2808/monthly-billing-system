@@ -117,6 +117,8 @@ function makeFakePool({
 					actorUserId,
 					riceMother,
 					riceChild,
+					riceG2Mother,
+					riceG2Child,
 					dalGroup2,
 					oilMl,
 					saltPerson,
@@ -136,6 +138,8 @@ function makeFakePool({
 				const parsedF1 = {
 					rice_mother: Number(riceMother),
 					rice_child: Number(riceChild),
+					rice_g2_mother: Number(riceG2Mother),
+					rice_g2_child: Number(riceG2Child),
 					dal_group2_person: Number(dalGroup2),
 					oil_person_ml: Number(oilMl),
 					salt_person: Number(saltPerson),
@@ -184,7 +188,7 @@ function makeFakePool({
 }
 
 test("Migration 020, 021, and 022 are registered and define persistent configuration schema & grants", () => {
-	assert.equal(CANONICAL_MIGRATION_SEQUENCE.length, 23);
+	assert.equal(CANONICAL_MIGRATION_SEQUENCE.length, 24);
 	assert.equal(
 		CANONICAL_MIGRATION_SEQUENCE[20],
 		"020_persistent_rates_weights_config.sql",
@@ -240,6 +244,8 @@ test("Initial Form 1 weights and Form 2 rates match the exact specification", ()
 	assert.deepEqual(INITIAL_FORM1_DEFAULTS, {
 		rice_mother: 0.11,
 		rice_child: 0.05,
+		rice_g2_mother: 0.75,
+		rice_g2_child: 0.75,
 		dal_group2_person: 0.03,
 		oil_person_ml: 2,
 		salt_person: 0.002,

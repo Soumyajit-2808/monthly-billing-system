@@ -7,10 +7,21 @@ const DEFAULT_SCHEDULE_CODE = "ICDS_WB_CENTRE_236_STD";
 const INITIAL_FORM1_DEFAULTS = Object.freeze({
 	rice_mother: 0.11,
 	rice_child: 0.05,
+	rice_g2_mother: 0.75,
+	rice_g2_child: 0.75,
 	dal_group2_person: 0.03,
 	oil_person_ml: 2,
 	salt_person: 0.002,
 });
+
+/**
+ * Centralized authorization policy for editing Rates & Weights (including Group 1 & Group 2 rice norms).
+ * Currently permits any authenticated user with access to Rates & Weights.
+ * Future authority-only restrictions can be enforced here without changing routes or UI.
+ */
+function canEditRatesAndWeights(user) {
+	return Boolean(user);
+}
 
 const REQUIRED_FORM2_SLOTS = Object.freeze([
 	{ menu_group: "GROUP_1", category: "CHATU" },
@@ -63,6 +74,18 @@ function validateForm1Weights(raw) {
 	return {
 		rice_mother: normalizeBoundedWeight(raw.rice_mother, "form1.rice_mother", 3, 9999999.999),
 		rice_child: normalizeBoundedWeight(raw.rice_child, "form1.rice_child", 3, 9999999.999),
+		rice_g2_mother: normalizeBoundedWeight(
+			raw.rice_g2_mother !== undefined ? raw.rice_g2_mother : INITIAL_FORM1_DEFAULTS.rice_g2_mother,
+			"form1.rice_g2_mother",
+			3,
+			9999999.999,
+		),
+		rice_g2_child: normalizeBoundedWeight(
+			raw.rice_g2_child !== undefined ? raw.rice_g2_child : INITIAL_FORM1_DEFAULTS.rice_g2_child,
+			"form1.rice_g2_child",
+			3,
+			9999999.999,
+		),
 		dal_group2_person: normalizeBoundedWeight(raw.dal_group2_person, "form1.dal_group2_person", 3, 9999999.999),
 		oil_person_ml: normalizeBoundedWeight(raw.oil_person_ml, "form1.oil_person_ml", 2, 99999999.99),
 		salt_person: normalizeBoundedWeight(raw.salt_person, "form1.salt_person", 3, 9999999.999),
@@ -127,6 +150,8 @@ function formatConfigRow(row) {
 	const form1 = validateForm1Weights({
 		rice_mother: row.rice_mother,
 		rice_child: row.rice_child,
+		rice_g2_mother: row.rice_g2_mother !== undefined && row.rice_g2_mother !== null ? row.rice_g2_mother : INITIAL_FORM1_DEFAULTS.rice_g2_mother,
+		rice_g2_child: row.rice_g2_child !== undefined && row.rice_g2_child !== null ? row.rice_g2_child : INITIAL_FORM1_DEFAULTS.rice_g2_child,
 		dal_group2_person: row.dal_group2_person,
 		oil_person_ml: row.oil_person_ml,
 		salt_person: row.salt_person,
@@ -152,6 +177,8 @@ async function getActiveRatesConfig(dbClient) {
 			arc.version,
 			arc.rice_mother,
 			arc.rice_child,
+			arc.rice_g2_mother,
+			arc.rice_g2_child,
 			arc.dal_group2_person,
 			arc.oil_person_ml,
 			arc.salt_person,
@@ -220,13 +247,15 @@ async function saveActiveRatesConfig({ dbPool, actorUserId, input }) {
 
 		await client.query(
 			`SELECT new_version, updated_at
-			 FROM public.fn_save_app_rate_config($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+			 FROM public.fn_save_app_rate_config($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)`,
 			[
 				scheduleId,
 				validated.expected_version,
 				numericActorId,
 				validated.form1.rice_mother,
 				validated.form1.rice_child,
+				validated.form1.rice_g2_mother,
+				validated.form1.rice_g2_child,
 				validated.form1.dal_group2_person,
 				validated.form1.oil_person_ml,
 				validated.form1.salt_person,

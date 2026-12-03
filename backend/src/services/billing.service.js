@@ -8,6 +8,8 @@ const VALID_SCHEDULE_DAY_GROUPS = new Set(["GROUP_1", "GROUP_2", "SUNDAY"]);
 const DEFAULT_FORM1_NORMS = Object.freeze({
 	rice_mother: 0.11,
 	rice_child: 0.05,
+	rice_g2_mother: 0.75,
+	rice_g2_child: 0.75,
 	dal_group2_person: 0.03,
 	oil_person_ml: 2,
 	salt_person: 0.002,
@@ -121,6 +123,14 @@ function parseBillingSnapshot(rawSnapshot, rateStatus = "CURRENT", monthMeta = n
 		const parsedNorms = {
 			rice_mother: Number(rawNorms.rice_mother),
 			rice_child: Number(rawNorms.rice_child),
+			rice_g2_mother:
+				rawNorms.rice_g2_mother !== undefined && rawNorms.rice_g2_mother !== null
+					? Number(rawNorms.rice_g2_mother)
+					: DEFAULT_FORM1_NORMS.rice_g2_mother,
+			rice_g2_child:
+				rawNorms.rice_g2_child !== undefined && rawNorms.rice_g2_child !== null
+					? Number(rawNorms.rice_g2_child)
+					: DEFAULT_FORM1_NORMS.rice_g2_child,
 			dal_group2_person: Number(rawNorms.dal_group2_person),
 			oil_person_ml: Number(rawNorms.oil_person_ml),
 			salt_person: Number(rawNorms.salt_person),
@@ -318,6 +328,19 @@ function calculateRiceUsage(record, scheduleConfig = null) {
 
 	const { mothers, children } = calculateHeadcountGroups(record);
 	const norms = getForm1Norms(scheduleConfig);
+	const group = getScheduleGroup(record.date, record.status);
+
+	if (group === "GROUP_2") {
+		const g2Mother =
+			norms.rice_g2_mother !== undefined && norms.rice_g2_mother !== null
+				? Number(norms.rice_g2_mother)
+				: DEFAULT_FORM1_NORMS.rice_g2_mother;
+		const g2Child =
+			norms.rice_g2_child !== undefined && norms.rice_g2_child !== null
+				? Number(norms.rice_g2_child)
+				: DEFAULT_FORM1_NORMS.rice_g2_child;
+		return mothers * g2Mother + children * g2Child;
+	}
 
 	return mothers * norms.rice_mother + children * norms.rice_child;
 }
@@ -372,6 +395,14 @@ function extractActiveGovernanceConfig(firstRow, scheduleId) {
 		const parsedArc = {
 			rice_mother: Number(firstRow.arc_rice_mother),
 			rice_child: Number(firstRow.arc_rice_child),
+			rice_g2_mother:
+				firstRow.arc_rice_g2_mother !== undefined && firstRow.arc_rice_g2_mother !== null
+					? Number(firstRow.arc_rice_g2_mother)
+					: DEFAULT_FORM1_NORMS.rice_g2_mother,
+			rice_g2_child:
+				firstRow.arc_rice_g2_child !== undefined && firstRow.arc_rice_g2_child !== null
+					? Number(firstRow.arc_rice_g2_child)
+					: DEFAULT_FORM1_NORMS.rice_g2_child,
 			dal_group2_person: Number(firstRow.arc_dal_group2_person),
 			oil_person_ml: Number(firstRow.arc_oil_person_ml),
 			salt_person: Number(firstRow.arc_salt_person),
@@ -458,6 +489,8 @@ async function loadMonthSchedule(monthId, dbClient = getDefaultPool()) {
 			arc.version AS arc_version,
 			arc.rice_mother AS arc_rice_mother,
 			arc.rice_child AS arc_rice_child,
+			arc.rice_g2_mother AS arc_rice_g2_mother,
+			arc.rice_g2_child AS arc_rice_g2_child,
 			arc.dal_group2_person AS arc_dal_group2_person,
 			arc.oil_person_ml AS arc_oil_person_ml,
 			arc.salt_person AS arc_salt_person
@@ -522,6 +555,8 @@ async function loadDefaultSchedule(dbClient = getDefaultPool()) {
 			arc.version AS arc_version,
 			arc.rice_mother AS arc_rice_mother,
 			arc.rice_child AS arc_rice_child,
+			arc.rice_g2_mother AS arc_rice_g2_mother,
+			arc.rice_g2_child AS arc_rice_g2_child,
 			arc.dal_group2_person AS arc_dal_group2_person,
 			arc.oil_person_ml AS arc_oil_person_ml,
 			arc.salt_person AS arc_salt_person

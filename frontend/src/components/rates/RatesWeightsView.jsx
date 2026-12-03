@@ -16,6 +16,8 @@ import { AlertBanner } from '../layout/AlertBanner';
 const FORM1_FIELDS = [
   { key: 'rice_mother', labelKey: 'rates_form1_rice_mother', unitKey: 'rates_unit_kg_person_day', step: '0.001' },
   { key: 'rice_child', labelKey: 'rates_form1_rice_child', unitKey: 'rates_unit_kg_person_day', step: '0.001' },
+  { key: 'rice_g2_mother', labelKey: 'rates_form1_rice_g2_mother', unitKey: 'rates_unit_kg_person_day', step: '0.001' },
+  { key: 'rice_g2_child', labelKey: 'rates_form1_rice_g2_child', unitKey: 'rates_unit_kg_person_day', step: '0.001' },
   { key: 'dal_group2_person', labelKey: 'rates_form1_dal', unitKey: 'rates_unit_kg_person_day', step: '0.001' },
   { key: 'oil_person_ml', labelKey: 'rates_form1_oil', unitKey: 'rates_unit_ml_person_day', step: '1' },
   { key: 'salt_person', labelKey: 'rates_form1_salt', unitKey: 'rates_unit_kg_person_day', step: '0.001' },
@@ -24,6 +26,8 @@ const FORM1_FIELDS = [
 const INITIAL_REFERENCE_FORM1 = {
   rice_mother: '0.110',
   rice_child: '0.050',
+  rice_g2_mother: '0.750',
+  rice_g2_child: '0.750',
   dal_group2_person: '0.030',
   oil_person_ml: '2',
   salt_person: '0.002',
@@ -42,6 +46,8 @@ function formatForm1ForInputs(form1) {
   return {
     rice_mother: Number(form1.rice_mother).toFixed(3),
     rice_child: Number(form1.rice_child).toFixed(3),
+    rice_g2_mother: Number(form1.rice_g2_mother ?? 0.75).toFixed(3),
+    rice_g2_child: Number(form1.rice_g2_child ?? 0.75).toFixed(3),
     dal_group2_person: Number(form1.dal_group2_person).toFixed(3),
     oil_person_ml: String(Math.round(Number(form1.oil_person_ml))),
     salt_person: Number(form1.salt_person).toFixed(3),
@@ -260,7 +266,7 @@ export const RatesWeightsView = ({ onOpenAuthModal }) => {
 
         <div className="card" style={{ padding: '1.25rem', opacity: 0.9 }}>
           <h3 style={{ marginBottom: '0.75rem' }}>{t('rates_reference_defaults_title')}</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
+          <div className="rates-grid-responsive" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
             {FORM1_FIELDS.map((field) => (
               <div key={field.key} style={{ padding: '0.75rem', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
                 <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{t(field.labelKey)}</div>
@@ -352,7 +358,7 @@ export const RatesWeightsView = ({ onOpenAuthModal }) => {
               <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', marginBottom: '0.9rem' }}>
                 {t('rates_form1_desc')}
               </p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+              <div className="rates-grid-responsive" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
                 {FORM1_FIELDS.map((field) => (
                   <div key={field.key}>
                     <label
