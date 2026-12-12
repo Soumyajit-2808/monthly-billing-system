@@ -220,24 +220,46 @@ function buildValidatedWeekdayMap(rows, scheduleId) {
 async function getAllForm2Rates(scheduleId, dbClient = getDefaultPool()) {
 	const numericScheduleId = requireScheduleId(scheduleId, "getAllForm2Rates");
 
-	const result = await dbClient.query(
-		`SELECT
-            r.category,
-            r.rate_status,
-            r.menu_group,
-            r.schedule_id,
-            r.mother_rate,
-            r.child_rate
-         FROM form_2_rates r
-         WHERE r.schedule_id = $1`,
-		[numericScheduleId],
-	);
+	let result;
+	let hasMenuGroup = true;
+	try {
+		result = await dbClient.query(
+			`SELECT
+	            r.category,
+	            r.rate_status,
+	            r.menu_group,
+	            r.schedule_id,
+	            r.mother_rate,
+	            r.child_rate
+	         FROM form_2_rates r
+	         WHERE r.schedule_id = $1`,
+			[numericScheduleId],
+		);
+	} catch (err) {
+		if (err?.code !== '42703') throw err;
+		hasMenuGroup = false;
+		result = await dbClient.query(
+			`SELECT
+	            r.category,
+	            r.rate_status,
+	            r.mother_rate,
+	            r.child_rate
+	         FROM form_2_rates r`,
+		);
+	}
 
 	const ratesMap = new Map();
 	for (const row of result.rows) {
-		validateMenuGroup(row.menu_group, "getAllForm2Rates");
-		const key = `${row.category}_${row.rate_status}_${row.menu_group}`;
-		ratesMap.set(key, row);
+		if (hasMenuGroup) {
+			validateMenuGroup(row.menu_group, "getAllForm2Rates");
+			const key = `${row.category}_${row.rate_status}_${row.menu_group}`;
+			ratesMap.set(key, row);
+		} else {
+			for (const mg of ["GROUP_1", "GROUP_2"]) {
+				const key = `${row.category}_${row.rate_status}_${mg}`;
+				ratesMap.set(key, { ...row, menu_group: mg });
+			}
+		}
 	}
 
 	return ratesMap;
@@ -466,44 +488,83 @@ async function loadMonthSchedule(monthId, dbClient = getDefaultPool()) {
 		throw new Error(`INVALID_MONTH_ID: Expected positive integer, got ${monthId}`);
 	}
 
-	const result = await dbClient.query(
-		`SELECT 
-			m.id AS month_id,
-			m.schedule_id,
-			m.calendar_source,
-			m.calendar_revision,
-			m.formula_version,
-			s.code AS schedule_code,
-			s.name AS schedule_name,
-			s.is_active AS schedule_is_active,
-			sd.weekday,
-			sd.menu_group,
-			sag.active_form1_norm_set_id,
-			sag.active_form2_batch_id,
-			f1ns.rice_mother AS f1_rice_mother,
-			f1ns.rice_child AS f1_rice_child,
-			f1ns.dal_group2_person AS f1_dal_group2_person,
-			f1ns.oil_person_ml AS f1_oil_person_ml,
-			f1ns.salt_person AS f1_salt_person,
-			f2b.id AS f2_batch_id,
-			arc.version AS arc_version,
-			arc.rice_mother AS arc_rice_mother,
-			arc.rice_child AS arc_rice_child,
-			arc.rice_g2_mother AS arc_rice_g2_mother,
-			arc.rice_g2_child AS arc_rice_g2_child,
-			arc.dal_group2_person AS arc_dal_group2_person,
-			arc.oil_person_ml AS arc_oil_person_ml,
-			arc.salt_person AS arc_salt_person
-		 FROM months m
-		 LEFT JOIN schedules s ON m.schedule_id = s.id
-		 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
-		 LEFT JOIN schedule_active_governance sag ON sag.schedule_id = s.id
-		 LEFT JOIN form_1_norm_sets f1ns ON f1ns.id = sag.active_form1_norm_set_id AND f1ns.schedule_id = s.id
-		 LEFT JOIN form_2_rate_batches f2b ON f2b.id = sag.active_form2_batch_id AND f2b.schedule_id = s.id
-		 LEFT JOIN app_rate_configurations arc ON arc.schedule_id = s.id
-		 WHERE m.id = $1`,
-		[numericMonthId],
-	);
+	let result;
+	try {
+		result = await dbClient.query(
+			`SELECT 
+				m.id AS month_id,
+				m.schedule_id,
+				m.calendar_source,
+				m.calendar_revision,
+				m.formula_version,
+				s.code AS schedule_code,
+				s.name AS schedule_name,
+				s.is_active AS schedule_is_active,
+				sd.weekday,
+				sd.menu_group,
+				sag.active_form1_norm_set_id,
+				sag.active_form2_batch_id,
+				f1ns.rice_mother AS f1_rice_mother,
+				f1ns.rice_child AS f1_rice_child,
+				f1ns.dal_group2_person AS f1_dal_group2_person,
+				f1ns.oil_person_ml AS f1_oil_person_ml,
+				f1ns.salt_person AS f1_salt_person,
+				f2b.id AS f2_batch_id,
+				arc.version AS arc_version,
+				arc.rice_mother AS arc_rice_mother,
+				arc.rice_child AS arc_rice_child,
+				arc.rice_g2_mother AS arc_rice_g2_mother,
+				arc.rice_g2_child AS arc_rice_g2_child,
+				arc.dal_group2_person AS arc_dal_group2_person,
+				arc.oil_person_ml AS arc_oil_person_ml,
+				arc.salt_person AS arc_salt_person
+			 FROM months m
+			 LEFT JOIN schedules s ON m.schedule_id = s.id
+			 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
+			 LEFT JOIN schedule_active_governance sag ON sag.schedule_id = s.id
+			 LEFT JOIN form_1_norm_sets f1ns ON f1ns.id = sag.active_form1_norm_set_id AND f1ns.schedule_id = s.id
+			 LEFT JOIN form_2_rate_batches f2b ON f2b.id = sag.active_form2_batch_id AND f2b.schedule_id = s.id
+			 LEFT JOIN app_rate_configurations arc ON arc.schedule_id = s.id
+			 WHERE m.id = $1`,
+			[numericMonthId],
+		);
+	} catch (err) {
+		if (err?.code !== '42P01') throw err;
+		result = await dbClient.query(
+			`SELECT 
+				m.id AS month_id,
+				m.schedule_id,
+				m.calendar_source,
+				m.calendar_revision,
+				m.formula_version,
+				s.code AS schedule_code,
+				s.name AS schedule_name,
+				s.is_active AS schedule_is_active,
+				sd.weekday,
+				sd.menu_group,
+				NULL::integer AS active_form1_norm_set_id,
+				NULL::integer AS active_form2_batch_id,
+				NULL::numeric AS f1_rice_mother,
+				NULL::numeric AS f1_rice_child,
+				NULL::numeric AS f1_dal_group2_person,
+				NULL::numeric AS f1_oil_person_ml,
+				NULL::numeric AS f1_salt_person,
+				NULL::integer AS f2_batch_id,
+				NULL::integer AS arc_version,
+				NULL::numeric AS arc_rice_mother,
+				NULL::numeric AS arc_rice_child,
+				NULL::numeric AS arc_rice_g2_mother,
+				NULL::numeric AS arc_rice_g2_child,
+				NULL::numeric AS arc_dal_group2_person,
+				NULL::numeric AS arc_oil_person_ml,
+				NULL::numeric AS arc_salt_person
+			 FROM months m
+			 LEFT JOIN schedules s ON m.schedule_id = s.id
+			 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
+			 WHERE m.id = $1`,
+			[numericMonthId],
+		);
+	}
 
 	if (result.rows.length === 0) {
 		throw new Error(`MONTH_NOT_FOUND: Month ${numericMonthId} does not exist`);
@@ -536,39 +597,73 @@ async function loadMonthSchedule(monthId, dbClient = getDefaultPool()) {
  * inactive, or incomplete.
  */
 async function loadDefaultSchedule(dbClient = getDefaultPool()) {
-	const result = await dbClient.query(
-		`SELECT
-			s.id AS schedule_id,
-			s.code AS schedule_code,
-			s.name AS schedule_name,
-			s.is_active AS schedule_is_active,
-			sd.weekday,
-			sd.menu_group,
-			sag.active_form1_norm_set_id,
-			sag.active_form2_batch_id,
-			f1ns.rice_mother AS f1_rice_mother,
-			f1ns.rice_child AS f1_rice_child,
-			f1ns.dal_group2_person AS f1_dal_group2_person,
-			f1ns.oil_person_ml AS f1_oil_person_ml,
-			f1ns.salt_person AS f1_salt_person,
-			f2b.id AS f2_batch_id,
-			arc.version AS arc_version,
-			arc.rice_mother AS arc_rice_mother,
-			arc.rice_child AS arc_rice_child,
-			arc.rice_g2_mother AS arc_rice_g2_mother,
-			arc.rice_g2_child AS arc_rice_g2_child,
-			arc.dal_group2_person AS arc_dal_group2_person,
-			arc.oil_person_ml AS arc_oil_person_ml,
-			arc.salt_person AS arc_salt_person
-		 FROM schedules s
-		 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
-		 LEFT JOIN schedule_active_governance sag ON sag.schedule_id = s.id
-		 LEFT JOIN form_1_norm_sets f1ns ON f1ns.id = sag.active_form1_norm_set_id AND f1ns.schedule_id = s.id
-		 LEFT JOIN form_2_rate_batches f2b ON f2b.id = sag.active_form2_batch_id AND f2b.schedule_id = s.id
-		 LEFT JOIN app_rate_configurations arc ON arc.schedule_id = s.id
-		 WHERE s.code = $1`,
-		[DEFAULT_SCHEDULE_CODE],
-	);
+	let result;
+	try {
+		result = await dbClient.query(
+			`SELECT
+				s.id AS schedule_id,
+				s.code AS schedule_code,
+				s.name AS schedule_name,
+				s.is_active AS schedule_is_active,
+				sd.weekday,
+				sd.menu_group,
+				sag.active_form1_norm_set_id,
+				sag.active_form2_batch_id,
+				f1ns.rice_mother AS f1_rice_mother,
+				f1ns.rice_child AS f1_rice_child,
+				f1ns.dal_group2_person AS f1_dal_group2_person,
+				f1ns.oil_person_ml AS f1_oil_person_ml,
+				f1ns.salt_person AS f1_salt_person,
+				f2b.id AS f2_batch_id,
+				arc.version AS arc_version,
+				arc.rice_mother AS arc_rice_mother,
+				arc.rice_child AS arc_rice_child,
+				arc.rice_g2_mother AS arc_rice_g2_mother,
+				arc.rice_g2_child AS arc_rice_g2_child,
+				arc.dal_group2_person AS arc_dal_group2_person,
+				arc.oil_person_ml AS arc_oil_person_ml,
+				arc.salt_person AS arc_salt_person
+			 FROM schedules s
+			 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
+			 LEFT JOIN schedule_active_governance sag ON sag.schedule_id = s.id
+			 LEFT JOIN form_1_norm_sets f1ns ON f1ns.id = sag.active_form1_norm_set_id AND f1ns.schedule_id = s.id
+			 LEFT JOIN form_2_rate_batches f2b ON f2b.id = sag.active_form2_batch_id AND f2b.schedule_id = s.id
+			 LEFT JOIN app_rate_configurations arc ON arc.schedule_id = s.id
+			 WHERE s.code = $1`,
+			[DEFAULT_SCHEDULE_CODE],
+		);
+	} catch (err) {
+		if (err?.code !== '42P01') throw err;
+		result = await dbClient.query(
+			`SELECT
+				s.id AS schedule_id,
+				s.code AS schedule_code,
+				s.name AS schedule_name,
+				s.is_active AS schedule_is_active,
+				sd.weekday,
+				sd.menu_group,
+				NULL::integer AS active_form1_norm_set_id,
+				NULL::integer AS active_form2_batch_id,
+				NULL::numeric AS f1_rice_mother,
+				NULL::numeric AS f1_rice_child,
+				NULL::numeric AS f1_dal_group2_person,
+				NULL::numeric AS f1_oil_person_ml,
+				NULL::numeric AS f1_salt_person,
+				NULL::integer AS f2_batch_id,
+				NULL::integer AS arc_version,
+				NULL::numeric AS arc_rice_mother,
+				NULL::numeric AS arc_rice_child,
+				NULL::numeric AS arc_rice_g2_mother,
+				NULL::numeric AS arc_rice_g2_child,
+				NULL::numeric AS arc_dal_group2_person,
+				NULL::numeric AS arc_oil_person_ml,
+				NULL::numeric AS arc_salt_person
+			 FROM schedules s
+			 LEFT JOIN schedule_days sd ON s.id = sd.schedule_id
+			 WHERE s.code = $1`,
+			[DEFAULT_SCHEDULE_CODE],
+		);
+	}
 
 	if (result.rows.length === 0) {
 		throw new Error(
