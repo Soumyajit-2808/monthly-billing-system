@@ -913,7 +913,7 @@ body {
   background-color: #525659;
   padding: 1.5rem;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: flex-start;
 }
 
@@ -922,6 +922,8 @@ body {
   background-color: #ffffff;
   color: #0f172a;
   width: 297mm;
+  flex-shrink: 0;
+  margin: 0 auto;
   min-height: 210mm;
   padding: 12mm 10mm;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);

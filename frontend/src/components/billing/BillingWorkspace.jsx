@@ -31,6 +31,8 @@ export const BillingWorkspace = ({
 }) => {
   const { isAuthenticated, isGuest, profile } = useAuth();
   const { t, getMonthName, formatDigits } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
 
   // Current Calendar state
   const today = new Date();
@@ -121,7 +123,7 @@ export const BillingWorkspace = ({
         loadedMonth: loadedMonthRef.current,
         options,
         sequencer,
-        t,
+        t: (...args) => tRef.current(...args),
         setHolidays,
         setCurrentMonthId,
         setMonthStatus,
@@ -134,7 +136,7 @@ export const BillingWorkspace = ({
         },
       });
     },
-    [month, year, isAuthenticated, t, sequencer]
+    [month, year, isAuthenticated, sequencer]
   );
 
   useEffect(() => {

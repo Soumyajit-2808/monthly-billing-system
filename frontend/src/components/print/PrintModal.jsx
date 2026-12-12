@@ -24,12 +24,18 @@ export const PrintModal = ({
   const { t, language, setLanguage, digitPreference, setDigitPreference } = useLocale();
   const [activeFormTab, setActiveFormTab] = useState(initialForm); // 1 | 2
 
+  const hasInitialDaily =
+    Array.isArray(initialForm1Daily) &&
+    initialForm1Daily.length > 0 &&
+    Array.isArray(initialForm2Daily) &&
+    initialForm2Daily.length > 0;
+
   const [calculationData, setCalculationData] = useState({
     form1Summary: initialForm1Summary || null,
     form2Summary: initialForm2Summary || null,
     form1Daily: initialForm1Daily || null,
     form2Daily: initialForm2Daily || null,
-    loading: (!initialForm1Daily || !initialForm2Daily) && Boolean(isOpen),
+    loading: !hasInitialDaily && Boolean(isOpen),
   });
 
   useEffect(() => {
@@ -44,7 +50,7 @@ export const PrintModal = ({
   useEffect(() => {
     if (!isOpen) return;
 
-    if (initialForm1Daily && initialForm2Daily) {
+    if (hasInitialDaily) {
       setCalculationData({
         form1Summary: initialForm1Summary,
         form2Summary: initialForm2Summary,
