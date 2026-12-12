@@ -197,10 +197,10 @@ router.post("/guest-summary", guestSummaryLimiter, async (req, res) => {
 
 		for (const field of COMMODITY_FIELDS) {
 			const val = Number(rec[field] ?? 0);
-			if (!Number.isFinite(val) || val < 0) {
+			if (!Number.isFinite(val)) {
 				return res.status(400).json({
 					status: "error",
-					message: `Record ${i + 1}: ${field} must be a non-negative number`,
+					message: `Record ${i + 1}: ${field} must be a finite number`,
 				});
 			}
 			sanitized[field] = val;

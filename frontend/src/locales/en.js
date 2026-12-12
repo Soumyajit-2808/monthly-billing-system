@@ -108,7 +108,7 @@ export const en = {
   table_status: 'Status',
   table_group: 'Group',
   table_headcount_header: 'Daily Beneficiary Headcount',
-  table_received_header: 'Stock Received Today',
+  table_received_header: 'Stock Received / Loaned',
 
   // Headcount Categories
   hc_pregnant: 'Pregnant Mothers',
@@ -310,6 +310,8 @@ export const en = {
   status_locked: 'Locked (LOCKED)',
 
   // Month Lifecycle Actions & Modals
+  daily_view_desktop: 'Desktop View',
+  daily_view_mobile: 'Mobile View',
   config_submit_month: 'Submit Month',
   config_submitting: 'Submitting...',
   config_retract_month: 'Retract Bill',

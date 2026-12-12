@@ -108,7 +108,7 @@ export const bn = {
   table_status: 'অবস্থা',
   table_group: 'গ্রুপ',
   table_headcount_header: 'দৈনিক উপস্থিত সুবিধাভোগীর সংখ্যা',
-  table_received_header: 'আজকের প্রাপ্ত মজুত (Stock Received)',
+  table_received_header: 'প্রাপ্ত / ঋণকৃত মজুত (Stock Received / Loaned)',
 
   // Headcount Categories
   hc_pregnant: 'গর্ভবতী মহিলা',
@@ -310,6 +310,8 @@ export const bn = {
   status_locked: 'চূড়ান্ত লকড (LOCKED)',
 
   // Month Lifecycle Actions & Modals
+  daily_view_desktop: 'ডেস্কটপ ভিউ',
+  daily_view_mobile: 'মোবাইল ভিউ',
   config_submit_month: 'মাস জমা দিন',
   config_submitting: 'জমা দেওয়া হচ্ছে...',
   config_retract_month: 'বিল প্রত্যাহার করুন',

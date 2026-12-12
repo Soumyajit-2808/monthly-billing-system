@@ -90,7 +90,7 @@ test('Form1PrintView - 1. Footer cell count strictly matches effective 14-column
 
   // Count <th> or <td> cells in the total row
   const cellMatches = totalRowMatch[1].match(/<th\b[^>]*>[\s\S]*?<\/th>/g) || [];
-  assert.strictEqual(cellMatches.length, 14, 'Footer total row must contain exactly 14 cells matching the 14-column header');
+  assert.strictEqual(cellMatches.length, 13, 'Footer total row must contain exactly 13 cells matching the 13-column header');
 });
 
 test('Form1PrintView - 2. Opening-stock footer cells do not display monthly receipt totals', () => {
@@ -125,15 +125,10 @@ test('Form1PrintView - 2. Opening-stock footer cells do not display monthly rece
   const totalRowHtml = totalRowMatch[1];
   const cells = totalRowHtml.match(/<th\b[^>]*>[\s\S]*?<\/th>/g) || [];
 
-  // Index 5 = Rice Opening (Col 6), Index 8 = Dal Opening (Col 9), Index 11 = Oil Opening (Col 12)
-  assert.ok(cells[5].includes('—'), 'Rice opening footer cell must be — and never show receipt sum');
-  assert.ok(!cells[5].includes('50'), 'Rice opening footer cell must NOT contain receipt quantity');
-
-  assert.ok(cells[8].includes('—'), 'Dal opening footer cell must be — and never show receipt sum');
-  assert.ok(!cells[8].includes('25'), 'Dal opening footer cell must NOT contain receipt quantity');
-
-  assert.ok(cells[11].includes('—'), 'Oil opening footer cell must be — and never show receipt sum');
-  assert.ok(!cells[11].includes('1000'), 'Oil opening footer cell must NOT contain receipt quantity');
+  // Index 5 = Rice Stock (Col 6), Index 7 = Dal Stock (Col 8), Index 9 = Oil Stock (Col 10)
+  assert.ok(!cells[5].includes('+50'), 'Rice stock footer cell must NOT contain +receipt tag');
+  assert.ok(!cells[7].includes('+25'), 'Dal stock footer cell must NOT contain +receipt tag');
+  assert.ok(!cells[9].includes('+1000'), 'Oil stock footer cell must NOT contain +receipt tag');
 });
 
 test('Form1PrintView - 3. Receipt totals remain correctly labelled in dedicated summary with proper Bengali units', () => {

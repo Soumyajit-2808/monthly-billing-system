@@ -61,8 +61,8 @@ function validateSingleRecord(record, monthRow) {
 	for (const field of COMMODITY_FIELDS) {
 		if (record[field] !== undefined && record[field] !== null && record[field] !== "") {
 			const val = Number(record[field]);
-			if (!Number.isFinite(val) || val < 0) {
-				return `${field} must be a non-negative number for date ${record.date}`;
+			if (!Number.isFinite(val)) {
+				return `${field} must be a finite number for date ${record.date}`;
 			}
 		}
 	}

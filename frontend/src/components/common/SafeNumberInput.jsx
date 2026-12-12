@@ -84,7 +84,7 @@ export const SafeNumberInput = ({
     }
 
     // Min bounds check
-    if (min !== undefined && parsed.value < min) {
+    if (min !== undefined && min !== null && parsed.value < min) {
       setHasError(true);
       onChange && onChange(NaN, false);
       return;
@@ -115,7 +115,7 @@ export const SafeNumberInput = ({
       setHasError(false);
       onChange && onChange(0, true);
     } else if (parsed.isValid && (allowDecimal || Number.isInteger(parsed.value))) {
-      if ((min === undefined || parsed.value >= min) && (max === undefined || parsed.value <= max)) {
+      if ((min === undefined || min === null || parsed.value >= min) && (max === undefined || max === null || parsed.value <= max)) {
         setHasError(false);
         setRawText(formatDigits(String(parsed.value)));
         onChange && onChange(parsed.value, true);

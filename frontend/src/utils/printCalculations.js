@@ -32,6 +32,7 @@ export function mergeForm1DailyRows(records = [], form1Daily = [], initialStock 
   let prevRiceBal = initialStock ? Number(initialStock.rice || 0) : null;
   let prevDalBal = initialStock ? Number(initialStock.dal || 0) : null;
   let prevOilBal = initialStock ? Number(initialStock.oil || 0) : null;
+  let prevSaltBal = initialStock ? Number(initialStock.salt || 0) : null;
 
   return records.map((rec) => {
     const backendData = dailyMap.get(rec.date) || {};
@@ -44,24 +45,50 @@ export function mergeForm1DailyRows(records = [], form1Daily = [], initialStock 
 
     const riceRec = Number(backendData.riceReceived ?? rec.rice_received ?? 0);
     const riceUsed = Number(backendData.riceUsed ?? 0);
-    const riceBal = Number(backendData.riceBalance ?? 0);
+    const riceLoan = Number(backendData.riceLoan ?? rec.rice_loan ?? 0);
+    const riceSignedLoan = riceRec < 0 ? Math.abs(riceRec) : 0;
+    const riceTotalUsed = roundToThree(riceUsed + riceLoan + riceSignedLoan);
+    const riceBal = riceLoan > 0 && backendData.riceBalance !== undefined
+      ? roundToThree(Number(backendData.riceBalance) - riceLoan)
+      : Number(backendData.riceBalance ?? 0);
 
     const dalRec = Number(backendData.dalReceived ?? rec.dal_received ?? 0);
     const dalUsed = Number(backendData.dalUsed ?? 0);
-    const dalBal = Number(backendData.dalBalance ?? 0);
+    const dalLoan = Number(backendData.dalLoan ?? rec.dal_loan ?? 0);
+    const dalSignedLoan = dalRec < 0 ? Math.abs(dalRec) : 0;
+    const dalTotalUsed = roundToThree(dalUsed + dalLoan + dalSignedLoan);
+    const dalBal = dalLoan > 0 && backendData.dalBalance !== undefined
+      ? roundToThree(Number(backendData.dalBalance) - dalLoan)
+      : Number(backendData.dalBalance ?? 0);
 
     const oilRec = Number(backendData.oilReceived ?? rec.oil_received ?? 0);
     const oilUsed = Number(backendData.oilUsed ?? 0);
-    const oilBal = Number(backendData.oilBalance ?? 0);
+    const oilLoan = Number(backendData.oilLoan ?? rec.oil_loan ?? 0);
+    const oilSignedLoan = oilRec < 0 ? Math.abs(oilRec) : 0;
+    const oilTotalUsed = Math.round(oilUsed + oilLoan + oilSignedLoan);
+    const oilBal = oilLoan > 0 && backendData.oilBalance !== undefined
+      ? Math.round(Number(backendData.oilBalance) - oilLoan)
+      : Number(backendData.oilBalance ?? 0);
+
+    const saltRec = Number(backendData.saltReceived ?? rec.salt_received ?? 0);
+    const saltUsed = Number(backendData.saltUsed ?? 0);
+    const saltLoan = Number(backendData.saltLoan ?? rec.salt_loan ?? 0);
+    const saltSignedLoan = saltRec < 0 ? Math.abs(saltRec) : 0;
+    const saltTotalUsed = roundToThree(saltUsed + saltLoan + saltSignedLoan);
+    const saltBal = saltLoan > 0 && backendData.saltBalance !== undefined
+      ? roundToThree(Number(backendData.saltBalance) - saltLoan)
+      : Number(backendData.saltBalance ?? 0);
 
     // Opening calculation: previous day's balance or derived from Day 1 balance
     const riceOpening = prevRiceBal !== null ? prevRiceBal : roundToThree(riceBal - riceRec + riceUsed);
     const dalOpening = prevDalBal !== null ? prevDalBal : roundToThree(dalBal - dalRec + dalUsed);
     const oilOpening = prevOilBal !== null ? prevOilBal : Math.round(oilBal - oilRec + oilUsed);
+    const saltOpening = prevSaltBal !== null ? prevSaltBal : roundToThree(saltBal - saltRec + saltUsed);
 
     prevRiceBal = riceBal;
     prevDalBal = dalBal;
     prevOilBal = oilBal;
+    prevSaltBal = saltBal;
 
     const holidayOccasion = rec.holidayOccasion || rec.occasion || backendData.holidayOccasion || backendData.occasion || null;
 
@@ -76,18 +103,27 @@ export function mergeForm1DailyRows(records = [], form1Daily = [], initialStock 
       riceOpening,
       riceReceived: riceRec,
       riceUsed,
+      riceLoan,
+      riceTotalUsed,
       riceBalance: riceBal,
       dalOpening,
       dalReceived: dalRec,
       dalUsed,
+      dalLoan,
+      dalTotalUsed,
       dalBalance: dalBal,
       oilOpening,
       oilReceived: oilRec,
       oilUsed,
+      oilLoan,
+      oilTotalUsed,
       oilBalance: oilBal,
-      saltReceived: Number(backendData.saltReceived ?? rec.salt_received ?? 0),
-      saltUsed: Number(backendData.saltUsed ?? 0),
-      saltBalance: Number(backendData.saltBalance ?? 0),
+      saltOpening,
+      saltReceived: saltRec,
+      saltUsed,
+      saltLoan,
+      saltTotalUsed,
+      saltBalance: saltBal,
     };
   });
 }

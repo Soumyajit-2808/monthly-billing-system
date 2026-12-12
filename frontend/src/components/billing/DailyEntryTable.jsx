@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import { useLocale } from '../../context/LocaleContext';
 import { SafeNumberInput } from '../common/SafeNumberInput';
 
+const DAILY_VIEW_STORAGE_KEY = 'mb_daily_entry_view';
+
 export const DailyEntryTable = ({
   records,
   onRecordChange,
@@ -10,7 +12,25 @@ export const DailyEntryTable = ({
 }) => {
   const tableRef = useRef(null);
   const [expandedDate, setExpandedDate] = useState(null);
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem(DAILY_VIEW_STORAGE_KEY);
+      return saved === 'mobile' ? 'mobile' : 'desktop';
+    } catch {
+      return 'desktop';
+    }
+  });
   const { t, formatDigits, formatHeadcount, formatQty, getDayShortName } = useLocale();
+
+  const handleViewModeChange = (nextMode) => {
+    if (nextMode !== 'desktop' && nextMode !== 'mobile') return;
+    setViewMode(nextMode);
+    try {
+      localStorage.setItem(DAILY_VIEW_STORAGE_KEY, nextMode);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   // Keyboard navigation handler for Arrow keys, Enter, Tab
   const handleKeyDown = (e, rowIndex, colIndex) => {
@@ -53,12 +73,35 @@ export const DailyEntryTable = ({
       onRecordChange(index, field, NaN);
       return;
     }
-    onRecordChange(index, field, Math.max(0, value || 0));
+    const isSignedReceiptField = field.endsWith('_received');
+    onRecordChange(index, field, isSignedReceiptField ? (value || 0) : Math.max(0, value || 0));
   };
 
   return (
     <>
-      <div className="mobile-only daily-cards-mobile" aria-label="Daily Billing Cards">
+      <div className="daily-view-toggle-bar" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+        <div className="segmented-control" role="group" aria-label="Daily Entry View">
+          <button
+            type="button"
+            className={`segmented-btn ${viewMode === 'desktop' ? 'active' : ''}`}
+            aria-pressed={viewMode === 'desktop'}
+            onClick={() => handleViewModeChange('desktop')}
+          >
+            {t('daily_view_desktop')}
+          </button>
+          <button
+            type="button"
+            className={`segmented-btn ${viewMode === 'mobile' ? 'active' : ''}`}
+            aria-pressed={viewMode === 'mobile'}
+            onClick={() => handleViewModeChange('mobile')}
+          >
+            {t('daily_view_mobile')}
+          </button>
+        </div>
+      </div>
+
+      {viewMode === 'mobile' ? (
+      <div className="daily-cards-mobile" aria-label="Daily Billing Cards">
         {records.map((rec, index) => {
           const wd = new Date(`${rec.date}T00:00:00`).getDay();
           const isG1 = [1, 3, 5].includes(wd);
@@ -107,7 +150,7 @@ export const DailyEntryTable = ({
                     <label>{label}</label>
                     <SafeNumberInput
                       value={rec[field]}
-                      isInteger={isInt}
+                      allowDecimal={!isInt}
                       disabled={isReadOnly || (isInt && rec.status !== 'WORKING')}
                       onChange={(val, isValid) => handleCellChange(index, field, val, isValid)}
                     />
@@ -126,7 +169,8 @@ export const DailyEntryTable = ({
                       <label>{label}</label>
                       <SafeNumberInput
                         value={rec[field]}
-                        isInteger={isInt}
+                        allowDecimal={!isInt}
+                        min={isInt ? 0 : null}
                         disabled={isReadOnly || (isInt && rec.status !== 'WORKING')}
                         onChange={(val, isValid) => handleCellChange(index, field, val, isValid)}
                       />
@@ -138,8 +182,8 @@ export const DailyEntryTable = ({
           );
         })}
       </div>
-
-      <div className="daily-table-container desktop-only" ref={tableRef}>
+      ) : (
+      <div className="daily-table-container" ref={tableRef}>
       <table className="daily-table" aria-label="Daily Billing Spreadsheet">
         <thead>
           <tr>
@@ -337,6 +381,7 @@ export const DailyEntryTable = ({
                 <td>
                   <SafeNumberInput
                     allowDecimal={true}
+                    min={null}
                     data-r={idx}
                     data-c={6}
                     disabled={isReadOnly}
@@ -352,6 +397,7 @@ export const DailyEntryTable = ({
                 <td>
                   <SafeNumberInput
                     allowDecimal={true}
+                    min={null}
                     data-r={idx}
                     data-c={7}
                     disabled={isReadOnly}
@@ -367,6 +413,7 @@ export const DailyEntryTable = ({
                 <td>
                   <SafeNumberInput
                     allowDecimal={true}
+                    min={null}
                     data-r={idx}
                     data-c={8}
                     disabled={isReadOnly}
@@ -382,6 +429,7 @@ export const DailyEntryTable = ({
                 <td>
                   <SafeNumberInput
                     allowDecimal={true}
+                    min={null}
                     data-r={idx}
                     data-c={9}
                     disabled={isReadOnly}
@@ -399,6 +447,7 @@ export const DailyEntryTable = ({
         </tbody>
       </table>
     </div>
+      )}
     </>
   );
 };
