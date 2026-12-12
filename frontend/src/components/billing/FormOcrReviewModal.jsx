@@ -30,6 +30,7 @@ export function FormOcrReviewModal({ isOpen, onClose, onApplyForm1, isReadOnly =
   const [files, setFiles] = useState([]);
   const [previewUrls, setPreviewUrls] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [extracted, setExtracted] = useState(null);
   const [editedOpening, setEditedOpening] = useState({});
@@ -64,11 +65,14 @@ export function FormOcrReviewModal({ isOpen, onClose, onApplyForm1, isReadOnly =
   const handleRunOcr = async () => {
     if (files.length === 0) return;
     setIsProcessing(true);
+    setOcrProgress({ status: 'initializing', percent: 0 });
     setErrorMsg('');
     try {
-      const res = await processFormDocumentsWithOcr(files, formType);
+      const res = await processFormDocumentsWithOcr(files, formType, (p) => {
+        setOcrProgress(p);
+      });
       setExtracted(res.extracted);
-      if (res.extracted?.formType === 'FORM_1') {
+      if (res.extracted?.formType === 'FORM_1' || res.extracted?.formType === 'FORM_2') {
         const os = res.extracted.openingStock || {};
         setEditedOpening({
           rice: os.rice?.value ?? '',
@@ -90,22 +94,26 @@ export function FormOcrReviewModal({ isOpen, onClose, onApplyForm1, isReadOnly =
         );
       }
     } catch (err) {
-      setErrorMsg(t(err.message) || err.message);
+      console.error('OCR error:', err);
+      const msg = err?.message || String(err || 'OCR failed');
+      setErrorMsg(t(msg) || msg);
     } finally {
       setIsProcessing(false);
+      setOcrProgress(null);
     }
   };
 
   const handleApply = () => {
     if (isReadOnly || !extracted) return;
-    if (extracted.formType === 'FORM_1' && onApplyForm1) {
-      const validation = validateFormOcrApplication({ openingStock: editedOpening, dailyRows: editedRows });
+    if ((extracted.formType === 'FORM_1' || extracted.formType === 'FORM_2') && onApplyForm1) {
+      const openingToValidate = extracted.formType === 'FORM_1' ? editedOpening : {};
+      const validation = validateFormOcrApplication({ openingStock: openingToValidate, dailyRows: editedRows });
       if (!validation.isValid) {
         setErrorMsg(validation.errors.join('; '));
         return;
       }
       onApplyForm1({
-        openingStock: editedOpening,
+        openingStock: openingToValidate,
         dailyRows: editedRows,
       });
     }
@@ -177,7 +185,9 @@ export function FormOcrReviewModal({ isOpen, onClose, onApplyForm1, isReadOnly =
             disabled={files.length === 0 || isProcessing}
             className="btn btn-primary"
           >
-            {isProcessing ? t('form_ocr_running') : t('form_ocr_run_btn')}
+            {isProcessing
+              ? `${t('form_ocr_running')}${ocrProgress && typeof ocrProgress.percent === 'number' ? ` (${Math.round(ocrProgress.percent * 100)}%)` : ''}`
+              : t('form_ocr_run_btn')}
           </button>
         </div>
 
@@ -247,12 +257,31 @@ export function FormOcrReviewModal({ isOpen, onClose, onApplyForm1, isReadOnly =
           {extracted?.formType === 'FORM_2' && (
             <div>
               <h3 style={{ fontSize: '0.95rem', marginTop: 0 }}>{t('form_ocr_type_form2')}</h3>
-              <p style={{ fontSize: '0.8rem', color: '#b45309' }}>{t('form_ocr_form2_comparison_note')}</p>
-              <div style={{ fontSize: '0.85rem' }}>
-                <div>Group 1 Total: {extracted.comparisonTotals?.group1Total?.value || '—'} <StatusBadge status={extracted.comparisonTotals?.group1Total?.status} confidence={extracted.comparisonTotals?.group1Total?.confidence} t={t} formatDigits={formatDigits} /></div>
-                <div>Group 2 Total: {extracted.comparisonTotals?.group2Total?.value || '—'} <StatusBadge status={extracted.comparisonTotals?.group2Total?.status} confidence={extracted.comparisonTotals?.group2Total?.confidence} t={t} formatDigits={formatDigits} /></div>
-                <div>Grand Total: {extracted.comparisonTotals?.grandTotal?.value || '—'} <StatusBadge status={extracted.comparisonTotals?.grandTotal?.status} confidence={extracted.comparisonTotals?.grandTotal?.confidence} t={t} formatDigits={formatDigits} /></div>
-              </div>
+              {editedRows.length > 0 ? (
+                <div style={{ maxHeight: '240px', overflow: 'auto', fontSize: '0.8rem' }}>
+                  {editedRows.map((row, idx) => (
+                    <div key={`${row.day}-${idx}`} className="ocr-daily-row-inputs" style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', marginBottom: '0.35rem' }}>
+                      <span style={{ minWidth: '2.5rem', fontWeight: 600 }}>D{formatDigits(row.day)}</span>
+                      {['pregnant_mothers', 'lactating_mothers', 'boys_6m_3y', 'girls_6m_3y', 'boys_3y_6y', 'girls_3y_6y'].map((field) => (
+                        <input
+                          key={field}
+                          aria-label={`Day ${row.day} ${field}`}
+                          value={row[field]}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditedRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: val } : r)));
+                          }}
+                          style={{ width: '3rem', padding: '0.2rem' }}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ fontSize: '0.85rem', color: '#b45309' }}>
+                  No daily attendance rows were recognized from this image.
+                </p>
+              )}
             </div>
           )}
         </div>

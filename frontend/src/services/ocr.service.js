@@ -378,9 +378,9 @@ export async function processFormDocumentsWithOcr(files, formType = 'FORM_1', on
   }
 
   for (const file of files) {
-    const sigCheck = await validateFileSignature(file);
-    if (!sigCheck.isValid) {
-      throw new Error(sigCheck.errorKey);
+    const isSigValid = await validateFileSignature(file);
+    if (!isSigValid) {
+      throw new Error('ocr_error_invalid_format');
     }
   }
 
@@ -416,7 +416,7 @@ export async function processFormDocumentsWithOcr(files, formType = 'FORM_1', on
       : 0;
 
     const extracted = formType === 'FORM_2'
-      ? extractForm2Fields({ text: combinedText, confidence: avgConfidence })
+      ? extractForm2Fields({ text: combinedText, tsv: combinedTsv, confidence: avgConfidence })
       : extractForm1Fields({ text: combinedText, tsv: combinedTsv, confidence: avgConfidence });
 
     if (onProgress) {

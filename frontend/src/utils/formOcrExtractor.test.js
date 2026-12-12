@@ -49,22 +49,22 @@ test('extractForm1Fields maps opening stock, receipts, and daily rows in Bengali
   assert.equal(res.dailyRows[1].pregnant_mothers.status, EXTRACTION_STATUS.NOT_FOUND);
 });
 
-test('extractForm2Fields maps Group 1, Group 2, and comparison totals', () => {
+test('extractForm2Fields extracts daily attendance rows only without expenditure/totals', () => {
   const sampleText = [
-    'G1 Chatu: 12 4.50 54.00',
-    'G2 Vegetable: ২০ ৫.০০ ১০০.০০',
-    'Group 1 Total: 54.00',
-    'Grand Total: 154.00',
+    '2 Working 2 2 7 4 2 3',
+    '5 Working ২ ২ ৭ ৪ ২ ৩',
   ].join('\n');
 
   const res = extractForm2Fields({ text: sampleText, confidence: 90 });
   assert.equal(res.formType, 'FORM_2');
-  assert.equal(res.group1.chatu.quantity.value, '12');
-  assert.equal(res.group1.chatu.rate.value, '4.5');
-  assert.equal(res.group2.vegetable.amount.value, '100');
-  assert.equal(res.comparisonTotals.group1Total.value, '54');
-  assert.equal(res.comparisonTotals.grandTotal.value, '154');
-  assert.equal(res.comparisonTotals.group2Total.status, EXTRACTION_STATUS.NOT_FOUND);
+  assert.equal(res.dailyRows.length, 2);
+  assert.equal(res.dailyRows[0].day, 2);
+  assert.equal(res.dailyRows[0].pregnant_mothers.value, '2');
+  assert.equal(res.dailyRows[0].boys_6m_3y.value, '7');
+  assert.equal(res.dailyRows[1].day, 5);
+  assert.equal(res.dailyRows[1].girls_3y_6y.value, '3');
+  assert.equal(res.group1, undefined);
+  assert.equal(res.comparisonTotals, undefined);
 });
 
 test('English and Bengali locales maintain key parity for all form_ocr_* keys', () => {

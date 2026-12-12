@@ -330,45 +330,11 @@ export function extractForm1Fields({ text = '', tsv = '', confidence = 85 } = {}
  * and comparison totals. Extracted rates and totals are for review/comparison only
  * and never silently replace authoritative configured rates or calculated totals.
  */
-export function extractForm2Fields({ text = '', confidence = 85 } = {}) {
-  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-
-  function extractItem(itemPatterns) {
-    for (const line of lines) {
-      if (itemPatterns.some((p) => p.test(line))) {
-        const afterLabel = line.replace(/^[^:]+:/, '').trim();
-        const parts = afterLabel.split(/\s+/).filter(Boolean);
-        return {
-          quantity: parts[0] ? classifyNumericToken(parts[0], confidence) : makeNotFoundField(),
-          rate: parts[1] ? classifyNumericToken(parts[1], confidence) : makeNotFoundField(),
-          amount: parts[2] ? classifyNumericToken(parts[2], confidence) : makeNotFoundField(),
-        };
-      }
-    }
-    return {
-      quantity: makeNotFoundField(),
-      rate: makeNotFoundField(),
-      amount: makeNotFoundField(),
-    };
-  }
-
+export function extractForm2Fields({ text = '', tsv = '', confidence = 85 } = {}) {
+  const form1Like = extractForm1Fields({ text, tsv, confidence });
   return {
     formType: 'FORM_2',
-    group1: {
-      chatu: extractItem([/g1\s*chatu/i, /group\s*1.*chatu/i, /ছাতু/i]),
-      egg: extractItem([/g1\s*egg/i, /group\s*1.*egg/i]),
-      potato: extractItem([/g1\s*potato/i, /group\s*1.*potato/i]),
-    },
-    group2: {
-      vegetable: extractItem([/g2\s*veg/i, /group\s*2.*veg/i, /সবজি/i]),
-      egg: extractItem([/g2\s*egg/i, /group\s*2.*egg/i]),
-      potato: extractItem([/g2\s*potato/i, /group\s*2.*potato/i]),
-    },
-    comparisonTotals: {
-      group1Total: extractLabeledValue(lines, [/group\s*1\s*total/i, /গ্রুপ\s*১\s*মোট/i], { confidence }),
-      group2Total: extractLabeledValue(lines, [/group\s*2\s*total/i, /গ্রুপ\s*২\s*মোট/i], { confidence }),
-      grandTotal: extractLabeledValue(lines, [/grand\s*total/i, /সর্বমোট/i], { confidence }),
-    },
+    dailyRows: form1Like.dailyRows || [],
   };
 }
 
@@ -387,7 +353,7 @@ export function parseDateToken(rawToken, { month, year } = {}) {
   let d = null;
 
   const isoMatch = norm.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
-  const dmyMatch = norm.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  const dmyMatch = norm.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
   const dayOnlyMatch = norm.match(/^(\d{1,2})$/);
 
   if (isoMatch) {
@@ -398,6 +364,7 @@ export function parseDateToken(rawToken, { month, year } = {}) {
     d = Number(dmyMatch[1]);
     m = Number(dmyMatch[2]);
     y = Number(dmyMatch[3]);
+    if (y < 100) y += 2000;
   } else if (dayOnlyMatch && month && year) {
     d = Number(dayOnlyMatch[1]);
   } else {

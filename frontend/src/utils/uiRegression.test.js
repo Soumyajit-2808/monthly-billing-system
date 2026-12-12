@@ -277,3 +277,14 @@ test('17. Negative Stock Received/Loaned includes abs(loan) in expenditure colum
   assert.equal(rows[1].saltTotalUsed, 10.042);
   assert.equal(rows[1].saltBalance, 0.916);
 });
+
+test('18. FormOcrReviewModal wires Run Local OCR button with progress feedback and error handling', () => {
+  const modalSource = fs.readFileSync(
+    path.join(srcDir, 'components/billing/FormOcrReviewModal.jsx'),
+    'utf8'
+  );
+  assert.match(modalSource, /onClick=\{handleRunOcr\}/);
+  assert.match(modalSource, /processFormDocumentsWithOcr\(files,\s*formType,\s*\(p\)\s*=>/);
+  assert.match(modalSource, /setOcrProgress\(null\)/);
+  assert.match(modalSource, /setErrorMsg\(t\(msg\)\s*\|\|\s*msg\)/);
+});
