@@ -26,8 +26,8 @@ const FORM1_FIELDS = [
 const INITIAL_REFERENCE_FORM1 = {
   rice_mother: '0.110',
   rice_child: '0.050',
-  rice_g2_mother: '0.750',
-  rice_g2_child: '0.750',
+  rice_g2_mother: '0.075',
+  rice_g2_child: '0.075',
   dal_group2_person: '0.030',
   oil_person_ml: '2',
   salt_person: '0.002',
@@ -46,8 +46,8 @@ function formatForm1ForInputs(form1) {
   return {
     rice_mother: Number(form1.rice_mother).toFixed(3),
     rice_child: Number(form1.rice_child).toFixed(3),
-    rice_g2_mother: Number(form1.rice_g2_mother ?? 0.75).toFixed(3),
-    rice_g2_child: Number(form1.rice_g2_child ?? 0.75).toFixed(3),
+    rice_g2_mother: Number(form1.rice_g2_mother ?? 0.075).toFixed(3),
+    rice_g2_child: Number(form1.rice_g2_child ?? 0.075).toFixed(3),
     dal_group2_person: Number(form1.dal_group2_person).toFixed(3),
     oil_person_ml: String(Math.round(Number(form1.oil_person_ml))),
     salt_person: Number(form1.salt_person).toFixed(3),

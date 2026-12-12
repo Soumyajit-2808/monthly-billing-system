@@ -8,8 +8,8 @@ const VALID_SCHEDULE_DAY_GROUPS = new Set(["GROUP_1", "GROUP_2", "SUNDAY"]);
 const DEFAULT_FORM1_NORMS = Object.freeze({
 	rice_mother: 0.11,
 	rice_child: 0.05,
-	rice_g2_mother: 0.75,
-	rice_g2_child: 0.75,
+	rice_g2_mother: 0.075,
+	rice_g2_child: 0.075,
 	dal_group2_person: 0.03,
 	oil_person_ml: 2,
 	salt_person: 0.002,
