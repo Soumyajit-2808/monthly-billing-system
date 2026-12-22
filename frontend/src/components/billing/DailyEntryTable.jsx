@@ -141,10 +141,10 @@ export const DailyEntryTable = ({
                 {[
                   ['pregnant_mothers', t('hc_pregnant'), true],
                   ['lactating_mothers', t('hc_lactating'), true],
-                  ['boys_6m_3y', t('hc_boys_6m3y'), true],
-                  ['girls_6m_3y', t('hc_girls_6m3y'), true],
-                  ['boys_3y_6y', t('hc_boys_3y6y'), true],
-                  ['girls_3y_6y', t('hc_girls_3y6y'), true],
+                  ['boys_6m_3y', t('hc_children_normal'), true],
+                  ['girls_6m_3y', t('hc_children_severe'), true],
+                  ['boys_3y_6y', t('hc_children_3to6_normal'), true],
+                  ['girls_3y_6y', t('hc_children_3to6_severe'), true],
                 ].map(([field, label, isInt]) => (
                   <div key={field} className="daily-card-field">
                     <label>{label}</label>
