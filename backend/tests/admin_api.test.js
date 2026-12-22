@@ -749,6 +749,100 @@ test("ADMIN-18: Valid unconfirmed record in DRAFT month is corrected and audited
 	}
 });
 
+test("ADMIN-18B: Missing body returns 400 instead of 500", async () => {
+	const { pool, baseUrl, drop } = await createDisposableDb("rec_missing_body");
+	try {
+		const aRes = await pool.query("INSERT INTO users (name, email, password_hash, role) VALUES ('Admin', 'a@test.local', 'h', 'ADMIN') RETURNING id");
+		const adminId = aRes.rows[0].id;
+		const token = makeToken(adminId);
+
+		const res = await fetch(`${baseUrl}/api/admin/daily-records/1`, {
+			method: "PATCH",
+			headers: { Authorization: `Bearer ${token}` },
+		});
+		assert.equal(res.status, 400);
+		const body = await res.json();
+		assert.match(body.message, /reason is required/i);
+	} finally {
+		await drop();
+	}
+});
+
+test("ADMIN-18C: Invalid numeric coercions (null, empty string, whitespace, booleans) are rejected with 400", async () => {
+	const { pool, baseUrl, drop } = await createDisposableDb("rec_coercion_reject");
+	try {
+		const aRes = await pool.query("INSERT INTO users (name, email, password_hash, role) VALUES ('Admin', 'a@test.local', 'h', 'ADMIN') RETURNING id");
+		const adminId = aRes.rows[0].id;
+		const token = makeToken(adminId);
+
+		const invalidValues = [null, "", "   ", true, false, "abc", {}, []];
+		for (const badVal of invalidValues) {
+			const resHeadcount = await fetch(`${baseUrl}/api/admin/daily-records/1`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+				body: JSON.stringify({
+					pregnant_mothers: badVal,
+					reason: "Validation test for headcount coercion",
+				}),
+			});
+			assert.equal(resHeadcount.status, 400, `Expected 400 for pregnant_mothers=${JSON.stringify(badVal)}`);
+
+			const resCommodity = await fetch(`${baseUrl}/api/admin/daily-records/1`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+				body: JSON.stringify({
+					rice_received: badVal,
+					reason: "Validation test for commodity coercion",
+				}),
+			});
+			assert.equal(resCommodity.status, 400, `Expected 400 for rice_received=${JSON.stringify(badVal)}`);
+		}
+	} finally {
+		await drop();
+	}
+});
+
+test("ADMIN-18D: Legitimate zero and negative commodity receipt adjustments are accepted", async () => {
+	const { pool, baseUrl, drop } = await createDisposableDb("rec_zero_and_neg_ok");
+	try {
+		const aRes = await pool.query("INSERT INTO users (name, email, password_hash, role) VALUES ('Admin', 'a@test.local', 'h', 'ADMIN') RETURNING id");
+		const adminId = aRes.rows[0].id;
+		const token = makeToken(adminId);
+
+		const sRes = await pool.query("SELECT id FROM schedules LIMIT 1");
+		const schedId = sRes.rows[0].id;
+		const mRes = await pool.query(`
+			INSERT INTO months (month, year, opening_rice, opening_dal, opening_oil, opening_salt, user_id, schedule_id, status)
+			VALUES (1, 2026, 100, 50, 20, 10, $1, $2, 'DRAFT') RETURNING id
+		`, [adminId, schedId]);
+		const monthId = mRes.rows[0].id;
+
+		const dRes = await pool.query(`
+			INSERT INTO daily_records (month_id, date, status, pregnant_mothers, rice_received, dal_received)
+			VALUES ($1, '2026-01-16', 'WORKING', 4, 10.5, 2.0) RETURNING id
+		`, [monthId]);
+		const recordId = dRes.rows[0].id;
+
+		const res = await fetch(`${baseUrl}/api/admin/daily-records/${recordId}`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+			body: JSON.stringify({
+				pregnant_mothers: 0,
+				rice_received: -2.5,
+				dal_received: 0,
+				reason: "Loan repayment adjustment and zero headcount correction",
+			}),
+		});
+		assert.equal(res.status, 200);
+		const body = await res.json();
+		assert.equal(body.dailyRecord.pregnant_mothers, 0);
+		assert.equal(Number(body.dailyRecord.rice_received), -2.5);
+		assert.equal(Number(body.dailyRecord.dal_received), 0);
+	} finally {
+		await drop();
+	}
+});
+
 // ============================================================================
 // GROUP 5: ADMINISTRATIVE DAILY-RECORD DELETION
 // ============================================================================

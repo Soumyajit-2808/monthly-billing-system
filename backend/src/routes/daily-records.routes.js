@@ -22,14 +22,42 @@ const COMMODITY_FIELDS = [
 	"salt_received",
 ];
 
-function validateSingleRecord(record, monthRow) {
+function parseStrictNumericField(raw, { integer = false, min = 0 } = {}) {
+	if (typeof raw === "boolean" || raw === null || typeof raw === "object") {
+		return { valid: false };
+	}
+	if (typeof raw === "string") {
+		if (raw.trim() === "") {
+			return { valid: false };
+		}
+	} else if (typeof raw !== "number") {
+		return { valid: false };
+	}
+	const val = Number(raw);
+	if (!Number.isFinite(val)) {
+		return { valid: false };
+	}
+	if (integer && !Number.isInteger(val)) {
+		return { valid: false };
+	}
+	if (min !== null && val < min) {
+		return { valid: false };
+	}
+	return { valid: true, value: val };
+}
+
+function validateAndSanitizeRecord(record, monthRow) {
+	if (!record || typeof record !== "object" || Array.isArray(record)) {
+		return { error: "Each daily record must be an object" };
+	}
+
 	if (!record.date || typeof record.date !== "string") {
-		return "Date is required and must be a string (YYYY-MM-DD)";
+		return { error: "Date is required and must be a string (YYYY-MM-DD)" };
 	}
 
 	const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 	if (!dateRegex.test(record.date)) {
-		return `Invalid date format for ${record.date}. Expected YYYY-MM-DD`;
+		return { error: `Invalid date format for ${record.date}. Expected YYYY-MM-DD` };
 	}
 
 	const [y, m, d] = record.date.split("-").map(Number);
@@ -41,33 +69,48 @@ function validateSingleRecord(record, monthRow) {
 			d < 1 ||
 			d > daysInMonth
 		) {
-			return `Date ${record.date} does not belong to month ${monthRow.month}/${monthRow.year}`;
+			return { error: `Date ${record.date} does not belong to month ${monthRow.month}/${monthRow.year}` };
 		}
 	}
 
 	if (!record.status || !["WORKING", "HOLIDAY"].includes(record.status)) {
-		return `Status must be WORKING or HOLIDAY for date ${record.date}`;
+		return { error: `Status must be WORKING or HOLIDAY for date ${record.date}` };
 	}
 
+	const sanitized = {
+		date: record.date,
+		status: record.status,
+	};
+
 	for (const field of HEADCOUNT_FIELDS) {
-		if (record[field] !== undefined && record[field] !== null && record[field] !== "") {
-			const val = Number(record[field]);
-			if (!Number.isInteger(val) || val < 0) {
-				return `${field} must be a non-negative integer for date ${record.date}`;
+		if (record[field] !== undefined) {
+			const parsed = parseStrictNumericField(record[field], { integer: true, min: 0 });
+			if (!parsed.valid) {
+				return { error: `${field} must be a non-negative integer for date ${record.date}` };
 			}
+			sanitized[field] = parsed.value;
+		} else {
+			sanitized[field] = 0;
 		}
 	}
 
 	for (const field of COMMODITY_FIELDS) {
-		if (record[field] !== undefined && record[field] !== null && record[field] !== "") {
-			const val = Number(record[field]);
-			if (!Number.isFinite(val)) {
-				return `${field} must be a finite number for date ${record.date}`;
+		if (record[field] !== undefined) {
+			const parsed = parseStrictNumericField(record[field], { integer: false, min: null });
+			if (!parsed.valid) {
+				return { error: `${field} must be a finite number for date ${record.date}` };
 			}
+			sanitized[field] = parsed.value;
+		} else {
+			sanitized[field] = 0;
 		}
 	}
 
-	return null;
+	return { error: null, sanitized };
+}
+
+function validateSingleRecord(record, monthRow) {
+	return validateAndSanitizeRecord(record, monthRow).error;
 }
 
 // GET /api/months/:monthId/daily-records
@@ -168,7 +211,7 @@ router.post("/", authenticateToken, requireActiveUser, async (req, res) => {
 			});
 		}
 
-		const validationError = validateSingleRecord(req.body, monthRow);
+		const { error: validationError, sanitized } = validateAndSanitizeRecord(req.body, monthRow);
 		if (validationError) {
 			await client.query("ROLLBACK");
 			return res.status(400).json({
@@ -176,21 +219,6 @@ router.post("/", authenticateToken, requireActiveUser, async (req, res) => {
 				message: validationError,
 			});
 		}
-
-		const {
-			date,
-			status,
-			pregnant_mothers,
-			lactating_mothers,
-			boys_6m_3y,
-			girls_6m_3y,
-			boys_3y_6y,
-			girls_3y_6y,
-			rice_received,
-			dal_received,
-			oil_received,
-			salt_received,
-		} = req.body;
 
 		const result = await client.query(
 			`INSERT INTO daily_records (
@@ -230,18 +258,18 @@ router.post("/", authenticateToken, requireActiveUser, async (req, res) => {
 				confirmed_by`,
 			[
 				mId,
-				date,
-				status,
-				pregnant_mothers ?? 0,
-				lactating_mothers ?? 0,
-				boys_6m_3y ?? 0,
-				girls_6m_3y ?? 0,
-				boys_3y_6y ?? 0,
-				girls_3y_6y ?? 0,
-				rice_received ?? 0,
-				dal_received ?? 0,
-				oil_received ?? 0,
-				salt_received ?? 0,
+				sanitized.date,
+				sanitized.status,
+				sanitized.pregnant_mothers,
+				sanitized.lactating_mothers,
+				sanitized.boys_6m_3y,
+				sanitized.girls_6m_3y,
+				sanitized.boys_3y_6y,
+				sanitized.girls_3y_6y,
+				sanitized.rice_received,
+				sanitized.dal_received,
+				sanitized.oil_received,
+				sanitized.salt_received,
 			],
 		);
 
@@ -272,9 +300,10 @@ router.put("/batch", authenticateToken, requireActiveUser, async (req, res) => {
 		return res.status(400).json({ status: "error", message: "Invalid month ID" });
 	}
 
+	const body = req.body && typeof req.body === "object" ? req.body : {};
 	const records = Array.isArray(req.body)
 		? req.body
-		: req.body.daily_records || req.body.records;
+		: body.daily_records || body.records;
 
 	if (!Array.isArray(records) || records.length === 0) {
 		return res.status(400).json({
@@ -310,10 +339,11 @@ router.put("/batch", authenticateToken, requireActiveUser, async (req, res) => {
 			});
 		}
 
-		// Validate every record upfront
+		// Validate and sanitize every record upfront
+		const sanitizedRecords = [];
 		for (let i = 0; i < records.length; i++) {
 			const record = records[i];
-			const validationError = validateSingleRecord(record, monthRow);
+			const { error: validationError, sanitized } = validateAndSanitizeRecord(record, monthRow);
 			if (validationError) {
 				await client.query("ROLLBACK");
 				return res.status(400).json({
@@ -321,11 +351,12 @@ router.put("/batch", authenticateToken, requireActiveUser, async (req, res) => {
 					message: `Record ${i + 1}: ${validationError}`,
 				});
 			}
+			sanitizedRecords.push(sanitized);
 		}
 
 		// Check for duplicate dates in the payload itself
 		const dateSet = new Set();
-		for (const record of records) {
+		for (const record of sanitizedRecords) {
 			if (dateSet.has(record.date)) {
 				await client.query("ROLLBACK");
 				return res.status(400).json({
@@ -336,7 +367,7 @@ router.put("/batch", authenticateToken, requireActiveUser, async (req, res) => {
 			dateSet.add(record.date);
 		}
 
-		for (const record of records) {
+		for (const record of sanitizedRecords) {
 			await client.query(
 				`INSERT INTO daily_records (
 					month_id,
@@ -371,16 +402,16 @@ router.put("/batch", authenticateToken, requireActiveUser, async (req, res) => {
 					mId,
 					record.date,
 					record.status,
-					record.pregnant_mothers ?? 0,
-					record.lactating_mothers ?? 0,
-					record.boys_6m_3y ?? 0,
-					record.girls_6m_3y ?? 0,
-					record.boys_3y_6y ?? 0,
-					record.girls_3y_6y ?? 0,
-					record.rice_received ?? 0,
-					record.dal_received ?? 0,
-					record.oil_received ?? 0,
-					record.salt_received ?? 0,
+					record.pregnant_mothers,
+					record.lactating_mothers,
+					record.boys_6m_3y,
+					record.girls_6m_3y,
+					record.boys_3y_6y,
+					record.girls_3y_6y,
+					record.rice_received,
+					record.dal_received,
+					record.oil_received,
+					record.salt_received,
 				],
 			);
 		}
@@ -524,4 +555,5 @@ router.post("/:recordId/confirm", authenticateToken, requireActiveUser, async (r
 	}
 });
 
+router.validateSingleRecord = validateSingleRecord;
 module.exports = router;

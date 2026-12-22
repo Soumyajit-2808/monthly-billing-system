@@ -33,6 +33,30 @@ const PROHIBITED_CORRECTION_FIELDS = [
 	"confirmed_by",
 ];
 
+function parseStrictNumericField(raw, { integer = false, min = 0 } = {}) {
+	if (typeof raw === "boolean" || raw === null || typeof raw === "object") {
+		return { valid: false };
+	}
+	if (typeof raw === "string") {
+		if (raw.trim() === "") {
+			return { valid: false };
+		}
+	} else if (typeof raw !== "number") {
+		return { valid: false };
+	}
+	const val = Number(raw);
+	if (!Number.isFinite(val)) {
+		return { valid: false };
+	}
+	if (integer && !Number.isInteger(val)) {
+		return { valid: false };
+	}
+	if (min !== null && val < min) {
+		return { valid: false };
+	}
+	return { valid: true, value: val };
+}
+
 /**
  * Creates the administrative router with configurable database pool and services.
  *
@@ -58,8 +82,10 @@ function createAdminRouter(dbPool = defaultPool, options = {}) {
 			return res.status(400).json({ status: "error", message: "Invalid record ID" });
 		}
 
+		const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+
 		// Administrative reason is mandatory
-		const reason = typeof req.body.reason === "string" ? req.body.reason.trim() : "";
+		const reason = typeof body.reason === "string" ? body.reason.trim() : "";
 		if (reason.length === 0) {
 			return res.status(400).json({
 				status: "error",
@@ -69,7 +95,7 @@ function createAdminRouter(dbPool = defaultPool, options = {}) {
 
 		// Reject attempts to alter prohibited confirmation or identity fields
 		for (const field of PROHIBITED_CORRECTION_FIELDS) {
-			if (req.body[field] !== undefined) {
+			if (body[field] !== undefined) {
 				return res.status(400).json({
 					status: "error",
 					message: `Cannot alter confirmation or identity field '${field}' via administrative correction`,
@@ -78,36 +104,40 @@ function createAdminRouter(dbPool = defaultPool, options = {}) {
 		}
 
 		// Validate status if provided
-		if (req.body.status !== undefined && !["WORKING", "HOLIDAY"].includes(req.body.status)) {
+		if (body.status !== undefined && !["WORKING", "HOLIDAY"].includes(body.status)) {
 			return res.status(400).json({
 				status: "error",
 				message: "Status must be 'WORKING' or 'HOLIDAY'",
 			});
 		}
 
-		// Validate headcount fields if provided
+		const parsedUpdates = {};
+
+		// Validate headcount fields if provided (strict non-negative integer; rejects null, "", whitespace, booleans)
 		for (const field of HEADCOUNT_FIELDS) {
-			if (req.body[field] !== undefined && req.body[field] !== null && req.body[field] !== "") {
-				const val = Number(req.body[field]);
-				if (!Number.isInteger(val) || val < 0) {
+			if (body[field] !== undefined) {
+				const parsed = parseStrictNumericField(body[field], { integer: true, min: 0 });
+				if (!parsed.valid) {
 					return res.status(400).json({
 						status: "error",
 						message: `${field} must be a non-negative integer`,
 					});
 				}
+				parsedUpdates[field] = parsed.value;
 			}
 		}
 
-		// Validate commodity receipt fields if provided
+		// Validate commodity receipt fields if provided (finite number; negative values allowed for loans/adjustments; rejects null, "", whitespace, booleans)
 		for (const field of COMMODITY_FIELDS) {
-			if (req.body[field] !== undefined && req.body[field] !== null && req.body[field] !== "") {
-				const val = Number(req.body[field]);
-				if (!Number.isFinite(val) || val < 0) {
+			if (body[field] !== undefined) {
+				const parsed = parseStrictNumericField(body[field], { integer: false, min: null });
+				if (!parsed.valid) {
 					return res.status(400).json({
 						status: "error",
-						message: `${field} must be a non-negative number`,
+						message: `${field} must be a finite number`,
 					});
 				}
+				parsedUpdates[field] = parsed.value;
 			}
 		}
 
@@ -188,18 +218,18 @@ function createAdminRouter(dbPool = defaultPool, options = {}) {
 				});
 			}
 
-			// Compute updated field values
-			const newStatus = req.body.status !== undefined ? req.body.status : oldRecord.status;
-			const newPregnant = req.body.pregnant_mothers !== undefined ? Number(req.body.pregnant_mothers) : oldRecord.pregnant_mothers;
-			const newLactating = req.body.lactating_mothers !== undefined ? Number(req.body.lactating_mothers) : oldRecord.lactating_mothers;
-			const newBoys6m = req.body.boys_6m_3y !== undefined ? Number(req.body.boys_6m_3y) : oldRecord.boys_6m_3y;
-			const newGirls6m = req.body.girls_6m_3y !== undefined ? Number(req.body.girls_6m_3y) : oldRecord.girls_6m_3y;
-			const newBoys3y = req.body.boys_3y_6y !== undefined ? Number(req.body.boys_3y_6y) : oldRecord.boys_3y_6y;
-			const newGirls3y = req.body.girls_3y_6y !== undefined ? Number(req.body.girls_3y_6y) : oldRecord.girls_3y_6y;
-			const newRice = req.body.rice_received !== undefined ? Number(req.body.rice_received) : oldRecord.rice_received;
-			const newDal = req.body.dal_received !== undefined ? Number(req.body.dal_received) : oldRecord.dal_received;
-			const newOil = req.body.oil_received !== undefined ? Number(req.body.oil_received) : oldRecord.oil_received;
-			const newSalt = req.body.salt_received !== undefined ? Number(req.body.salt_received) : oldRecord.salt_received;
+			// Compute updated field values from strictly validated inputs
+			const newStatus = body.status !== undefined ? body.status : oldRecord.status;
+			const newPregnant = parsedUpdates.pregnant_mothers !== undefined ? parsedUpdates.pregnant_mothers : oldRecord.pregnant_mothers;
+			const newLactating = parsedUpdates.lactating_mothers !== undefined ? parsedUpdates.lactating_mothers : oldRecord.lactating_mothers;
+			const newBoys6m = parsedUpdates.boys_6m_3y !== undefined ? parsedUpdates.boys_6m_3y : oldRecord.boys_6m_3y;
+			const newGirls6m = parsedUpdates.girls_6m_3y !== undefined ? parsedUpdates.girls_6m_3y : oldRecord.girls_6m_3y;
+			const newBoys3y = parsedUpdates.boys_3y_6y !== undefined ? parsedUpdates.boys_3y_6y : oldRecord.boys_3y_6y;
+			const newGirls3y = parsedUpdates.girls_3y_6y !== undefined ? parsedUpdates.girls_3y_6y : oldRecord.girls_3y_6y;
+			const newRice = parsedUpdates.rice_received !== undefined ? parsedUpdates.rice_received : oldRecord.rice_received;
+			const newDal = parsedUpdates.dal_received !== undefined ? parsedUpdates.dal_received : oldRecord.dal_received;
+			const newOil = parsedUpdates.oil_received !== undefined ? parsedUpdates.oil_received : oldRecord.oil_received;
+			const newSalt = parsedUpdates.salt_received !== undefined ? parsedUpdates.salt_received : oldRecord.salt_received;
 
 			// Step 6: Execute daily record update
 			const updateRes = await client.query(
