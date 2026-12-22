@@ -82,4 +82,32 @@ export const authApi = {
       body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
     });
   },
+
+  /**
+   * Fetch authenticated user's account-level Quick Fill defaults.
+   */
+  async getQuickFillDefaults() {
+    return apiClient('/api/users/quick-fill-defaults', {
+      method: 'GET',
+    });
+  },
+
+  /**
+   * Save authenticated user's account-level Quick Fill defaults.
+   */
+  async saveQuickFillDefaults(counts) {
+    return apiClient('/api/users/quick-fill-defaults', {
+      method: 'PUT',
+      body: JSON.stringify(counts),
+    });
+  },
+
+  /**
+   * Clear authenticated user's account-level Quick Fill defaults.
+   */
+  async clearQuickFillDefaults() {
+    return apiClient('/api/users/quick-fill-defaults', {
+      method: 'DELETE',
+    });
+  },
 };

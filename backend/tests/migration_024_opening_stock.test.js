@@ -64,7 +64,7 @@ async function createDisposableDb(suffix) {
 }
 
 test("M24-1: Migration 024 is registered in CANONICAL_MIGRATION_SEQUENCE with valid checksum and safe SQL", () => {
-	assert.equal(CANONICAL_MIGRATION_SEQUENCE.at(-1), MIGRATION_024_NAME);
+	assert.ok(CANONICAL_MIGRATION_SEQUENCE.includes(MIGRATION_024_NAME));
 	assert.ok(fs.existsSync(MIGRATION_024_PATH), "Migration 024 file must exist");
 
 	const sql = fs.readFileSync(MIGRATION_024_PATH, "utf8");
