@@ -350,7 +350,9 @@ function calculateRiceUsage(record, scheduleConfig = null) {
 
 	const { mothers, children } = calculateHeadcountGroups(record);
 	const norms = getForm1Norms(scheduleConfig);
-	const group = getScheduleGroup(record.date, record.status);
+	const group = scheduleConfig && scheduleConfig.weekdayMap
+		? resolveScheduleGroup(record, scheduleConfig)
+		: getScheduleGroup(record.date, record.status);
 
 	if (group === "GROUP_2") {
 		const g2Mother =
@@ -857,27 +859,27 @@ function calculateMonthlySaltRemaining(openingSalt, records, scheduleConfig = nu
 function calculateForm1MonthlySummary(openingStock, records, scheduleConfig = null) {
 	return {
 		rice: {
-			used: calculateMonthlyRiceUsage(records, scheduleConfig),
-			remaining: calculateMonthlyRiceRemaining(
-				openingStock.rice,
-				records,
-				scheduleConfig,
+			used: roundToThree(calculateMonthlyRiceUsage(records, scheduleConfig)),
+			remaining: roundToThree(
+				calculateMonthlyRiceRemaining(openingStock.rice, records, scheduleConfig),
 			),
 		},
 		dal: {
-			used: calculateMonthlyDalUsage(records, scheduleConfig),
-			remaining: calculateMonthlyDalRemaining(openingStock.dal, records, scheduleConfig),
+			used: roundToThree(calculateMonthlyDalUsage(records, scheduleConfig)),
+			remaining: roundToThree(
+				calculateMonthlyDalRemaining(openingStock.dal, records, scheduleConfig),
+			),
 		},
 		oil: {
-			used: calculateMonthlyOilUsage(records, scheduleConfig),
-			remaining: calculateMonthlyOilRemaining(openingStock.oil, records, scheduleConfig),
+			used: Math.round(calculateMonthlyOilUsage(records, scheduleConfig)),
+			remaining: Math.round(
+				calculateMonthlyOilRemaining(openingStock.oil, records, scheduleConfig),
+			),
 		},
 		salt: {
-			used: calculateMonthlySaltUsage(records, scheduleConfig),
-			remaining: calculateMonthlySaltRemaining(
-				openingStock.salt,
-				records,
-				scheduleConfig,
+			used: roundToThree(calculateMonthlySaltUsage(records, scheduleConfig)),
+			remaining: roundToThree(
+				calculateMonthlySaltRemaining(openingStock.salt, records, scheduleConfig),
 			),
 		},
 	};
