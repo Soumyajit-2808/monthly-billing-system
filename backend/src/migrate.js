@@ -41,6 +41,7 @@ const CANONICAL_MIGRATION_SEQUENCE = Object.freeze([
 	"021_billing_func_owner_governance_select.sql",
 	"022_billing_func_owner_form2_rates_seq.sql",
 	"023_group2_rice_norms_config.sql",
+	"024_months_opening_stock_non_negative.sql",
 ]);
 
 /**
