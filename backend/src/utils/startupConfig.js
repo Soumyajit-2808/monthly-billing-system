@@ -341,6 +341,56 @@ function validateEmailConfig(env = process.env) {
 }
 
 /**
+ * Parses and validates TRUST_PROXY configuration.
+ * Supports:
+ * - unset / empty string -> false (safe default; does not blindly trust client headers)
+ * - boolean or "true"/"false" (case-insensitive)
+ * - non-negative integer hop count (number or numeric string, e.g. "0", "1", "2")
+ */
+function resolveTrustProxy(env = process.env) {
+	const raw = env.TRUST_PROXY;
+	if (raw === undefined || raw === null) {
+		return false;
+	}
+	if (typeof raw === "boolean") {
+		return raw;
+	}
+	if (typeof raw === "number") {
+		if (!Number.isInteger(raw) || raw < 0) {
+			const err = new Error("INVALID_TRUST_PROXY: TRUST_PROXY must be a boolean or a non-negative integer hop count.");
+			err.code = "INVALID_TRUST_PROXY";
+			throw err;
+		}
+		return raw;
+	}
+	if (typeof raw !== "string") {
+		const err = new Error("INVALID_TRUST_PROXY: TRUST_PROXY must be a boolean or a non-negative integer hop count.");
+		err.code = "INVALID_TRUST_PROXY";
+		throw err;
+	}
+	const trimmed = raw.trim();
+	if (trimmed === "") {
+		return false;
+	}
+	const lower = trimmed.toLowerCase();
+	if (lower === "true") {
+		return true;
+	}
+	if (lower === "false") {
+		return false;
+	}
+	if (/^\d+$/.test(trimmed)) {
+		const parsed = Number(trimmed);
+		if (Number.isSafeInteger(parsed) && parsed >= 0) {
+			return parsed;
+		}
+	}
+	const err = new Error("INVALID_TRUST_PROXY: TRUST_PROXY must be a boolean or a non-negative integer hop count.");
+	err.code = "INVALID_TRUST_PROXY";
+	throw err;
+}
+
+/**
  * Validates required production startup configuration before binding the HTTP listener.
  */
 function validateStartupConfig(env = process.env) {
@@ -348,11 +398,13 @@ function validateStartupConfig(env = process.env) {
 	const appBaseUrl = validateAppUrl(env);
 	const allowedOrigins = resolveCorsOrigins(env);
 	const emailConfig = validateEmailConfig(env);
+	const trustProxy = resolveTrustProxy(env);
 	return {
 		isProduction: env.NODE_ENV === "production",
 		appBaseUrl,
 		allowedOrigins,
 		emailProvider: emailConfig.provider,
+		trustProxy,
 	};
 }
 
@@ -360,6 +412,7 @@ module.exports = {
 	DEFAULT_DEV_ORIGINS,
 	isLoopbackOrigin,
 	resolveCorsOrigins,
+	resolveTrustProxy,
 	validateJwtSecret,
 	validateAppUrl,
 	resolveEmailProvider,

@@ -54,6 +54,16 @@ test("JWT-ISSUE-2: generateToken defaults tokenVersion to 1 when user.token_vers
 	assert.strictEqual(decoded2.tokenVersion, 1);
 });
 
+test("JWT-ISSUE-3: generateToken sets expiration to 24 hours (86400 seconds)", () => {
+	const user = { id: 43, email: "ttl@example.com", token_version: 2 };
+	const token = generateToken(user);
+	const decoded = jwt.verify(token, JWT_SECRET);
+
+	assert.strictEqual(typeof decoded.iat, "number");
+	assert.strictEqual(typeof decoded.exp, "number");
+	assert.strictEqual(decoded.exp - decoded.iat, 24 * 60 * 60);
+});
+
 // ============================================================================
 // 2. REQUIRE ACTIVE USER TOKEN-VERSION COMPATIBILITY & ENFORCEMENT
 // ============================================================================

@@ -5,7 +5,7 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const { redactSensitiveData } = require("./utils/sanitizer");
-const { resolveCorsOrigins } = require("./utils/startupConfig");
+const { resolveCorsOrigins, resolveTrustProxy } = require("./utils/startupConfig");
 
 const healthRouter = require("./routes/health.routes");
 const usersRouter = require("./routes/users.routes");
@@ -34,8 +34,9 @@ function buildCspDirectives(allowedOrigins) {
 function createApp(env = process.env) {
 	const app = express();
 
-	// Trust reverse proxy (first hop) when behind hosting platforms (Render, Railway, Fly.io, Cloudflare)
-	app.set("trust proxy", 1);
+	// Trust reverse proxy only as explicitly configured (safe default: false)
+	const trustProxy = resolveTrustProxy(env);
+	app.set("trust proxy", trustProxy);
 
 	const allowedOrigins = resolveCorsOrigins(env);
 

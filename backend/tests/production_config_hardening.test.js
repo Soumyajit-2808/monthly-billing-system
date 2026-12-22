@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const {
 	resolveCorsOrigins,
+	resolveTrustProxy,
 	validateJwtSecret,
 	validateAppUrl,
 	resolveEmailProvider,
@@ -385,4 +386,38 @@ test("8G-10C - 8. Production email configuration validation enforces real provid
 	assert.strictEqual(resolveEmailProvider({ NODE_ENV: "test" }), "mock");
 	const devEmail = validateEmailConfig({ NODE_ENV: "development" });
 	assert.strictEqual(devEmail.provider, "mock");
+});
+
+test("M1 - TRUST_PROXY: resolveTrustProxy parses booleans, hop counts, safe default false, and rejects invalid values", () => {
+	assert.strictEqual(resolveTrustProxy({}), false);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: "" }), false);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: "   " }), false);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: "false" }), false);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: "FALSE" }), false);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: false }), false);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: "true" }), true);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: true }), true);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: "0" }), 0);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: "1" }), 1);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: "2" }), 2);
+	assert.strictEqual(resolveTrustProxy({ TRUST_PROXY: 1 }), 1);
+
+	for (const badValue of ["-1", "1.5", "abc", "1 hop", {}]) {
+		assert.throws(
+			() => resolveTrustProxy({ TRUST_PROXY: badValue }),
+			(err) => err.code === "INVALID_TRUST_PROXY",
+			`Expected INVALID_TRUST_PROXY for ${String(badValue)}`,
+		);
+	}
+});
+
+test("M1 - TRUST_PROXY: createApp applies configured trust proxy setting and defaults to false", () => {
+	const defaultApp = appModule.createApp({ NODE_ENV: "development" });
+	assert.strictEqual(defaultApp.get("trust proxy"), false);
+
+	const singleHopApp = appModule.createApp({ NODE_ENV: "development", TRUST_PROXY: "1" });
+	assert.strictEqual(singleHopApp.get("trust proxy"), 1);
+
+	const disabledApp = appModule.createApp({ NODE_ENV: "development", TRUST_PROXY: "false" });
+	assert.strictEqual(disabledApp.get("trust proxy"), false);
 });
