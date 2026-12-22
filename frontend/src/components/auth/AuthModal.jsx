@@ -24,6 +24,8 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [otpWasSent, setOtpWasSent] = useState(false);
+  const [unverifiedEmailPrompt, setUnverifiedEmailPrompt] = useState(false);
 
   // Reset state when modal opens or initialMode changes
   useEffect(() => {
@@ -32,6 +34,8 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
       setErrorMessage('');
       setSuccessMessage('');
       setShowPassword(false);
+      setOtpWasSent(false);
+      setUnverifiedEmailPrompt(false);
     }
   }, [isOpen, initialMode]);
 
@@ -57,6 +61,10 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
     setMode(newMode);
     setErrorMessage('');
     setSuccessMessage('');
+    if (newMode !== 'verify_otp') {
+      setOtpWasSent(false);
+    }
+    setUnverifiedEmailPrompt(false);
   };
 
   // 1. Handle Login
@@ -84,11 +92,13 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
         setErrorMessage(res.message || 'Login failed.');
       }
     } catch (err) {
-      if (err.status === 403 && err.message?.toLowerCase().includes('verify')) {
+      if (err.status === 403 && (err.data?.code === 'EMAIL_NOT_VERIFIED' || err.message?.toLowerCase().includes('verify'))) {
+        setUnverifiedEmailPrompt(true);
         setErrorMessage(
-          'Your email is not verified yet. Please enter the 6-digit OTP sent to your email.'
+          t('auth_unverified_login_prompt')
         );
       } else {
+        setUnverifiedEmailPrompt(false);
         setErrorMessage(err.message || 'Invalid email or password.');
       }
     } finally {
@@ -131,10 +141,18 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
       setSuccessMessage(
         res.message || 'Registration successful! Enter the 6-digit OTP to verify your email.'
       );
+      setOtpWasSent(true);
+      setUnverifiedEmailPrompt(false);
       setMode('verify_otp');
       setResendCooldown(60);
     } catch (err) {
-      setErrorMessage(err.message || 'Registration failed. Email may already be in use.');
+      if (err.status === 409 && err.data?.code === 'EMAIL_UNVERIFIED') {
+        setUnverifiedEmailPrompt(true);
+        setErrorMessage(err.message || t('auth_unverified_register_prompt'));
+      } else {
+        setUnverifiedEmailPrompt(false);
+        setErrorMessage(err.message || 'Registration failed. Email may already be in use.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -185,6 +203,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
     try {
       const res = await authApi.resendVerification({ email: cleanEmail });
       setSuccessMessage(res.message || 'A new verification OTP has been sent.');
+      setOtpWasSent(true);
       setResendCooldown(60);
     } catch (err) {
       if (err.status === 429 && err.data?.remainingSeconds) {
@@ -299,7 +318,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
               </div>
             </div>
 
-            {errorMessage?.toLowerCase().includes('verify') && (
+            {unverifiedEmailPrompt && (
               <div style={{ marginBottom: '1rem' }}>
                 <button
                   type="button"
@@ -308,7 +327,7 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                   onClick={() => handleTabSwitch('verify_otp')}
                 >
                   <KeyRound size={14} />
-                  <span>{t('auth_btn_verify')}</span>
+                  <span>{t('auth_btn_go_to_verify')}</span>
                 </button>
               </div>
             )}
@@ -414,6 +433,20 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
               </div>
             </div>
 
+            {unverifiedEmailPrompt && (
+              <div style={{ marginBottom: '1rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ width: '100%' }}
+                  onClick={() => handleTabSwitch('verify_otp')}
+                >
+                  <KeyRound size={14} />
+                  <span>{t('auth_btn_go_to_verify')}</span>
+                </button>
+              </div>
+            )}
+
             <button
               type="submit"
               className="btn btn-primary"
@@ -453,8 +486,26 @@ export const AuthModal = ({ isOpen, onClose, initialMode = 'login' }) => {
                 <Mail size={24} />
               </div>
               <p style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                {t('auth_otp_sent_to', { email: email || 'your email' })}
+                {otpWasSent
+                  ? t('auth_otp_sent_to', { email: email || 'your email' })
+                  : t('auth_otp_enter_or_resend', { email: email || 'your email' })}
               </p>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="otp-email">
+                {t('auth_email')}
+              </label>
+              <input
+                id="otp-email"
+                type="email"
+                className="form-input"
+                placeholder="worker@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={isLoading}
+                required
+              />
             </div>
 
             <div className="form-group">

@@ -51,7 +51,34 @@ router.post("/register", registerLimiter, async (req, res) => {
 		});
 	}
 
+	const client = await pool.connect();
+	let committed = false;
 	try {
+		await client.query("BEGIN");
+
+		const existing = await client.query(
+			`SELECT id, email_verified
+			 FROM users
+			 WHERE LOWER(email) = $1
+			 FOR UPDATE`,
+			[cleanEmail],
+		);
+
+		if (existing.rows.length > 0) {
+			await client.query("ROLLBACK");
+			if (!existing.rows[0].email_verified) {
+				return res.status(409).json({
+					status: "error",
+					code: "EMAIL_UNVERIFIED",
+					message: "This email is already registered but not verified yet. Please verify your email or request a new OTP.",
+				});
+			}
+			return res.status(409).json({
+				status: "error",
+				message: "Email already registered",
+			});
+		}
+
 		const passwordHash = await bcrypt.hash(password, 12);
 
 		const otp = generateOtp();
@@ -59,7 +86,7 @@ router.post("/register", registerLimiter, async (req, res) => {
 
 		const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-		const result = await pool.query(
+		const result = await client.query(
 			`INSERT INTO users (
 			name,
 			email,
@@ -78,14 +105,31 @@ router.post("/register", registerLimiter, async (req, res) => {
 				otpExpiresAt,
 			],
 		);
-		await sendVerificationOtp(cleanEmail, otp);
 
-		res.status(201).json({
+		try {
+			await sendVerificationOtp(cleanEmail, otp);
+		} catch (emailErr) {
+			await client.query("ROLLBACK").catch(() => {});
+			console.error("Registration email delivery failed:", redactSensitiveData(emailErr.message));
+			return res.status(502).json({
+				status: "error",
+				code: "EMAIL_DELIVERY_FAILED",
+				message: "Unable to deliver verification email. Your account was not created; please verify email provider settings or try again later.",
+			});
+		}
+
+		await client.query("COMMIT");
+		committed = true;
+
+		return res.status(201).json({
 			status: "ok",
 			message: "Registration successful. Verify your email with the OTP.",
 			user: result.rows[0],
 		});
 	} catch (error) {
+		if (!committed) {
+			await client.query("ROLLBACK").catch(() => {});
+		}
 		if (error.code === "23505") {
 			return res.status(409).json({
 				status: "error",
@@ -95,10 +139,12 @@ router.post("/register", registerLimiter, async (req, res) => {
 
 		console.error("Registration failed:", redactSensitiveData(error.message));
 
-		res.status(500).json({
+		return res.status(500).json({
 			status: "error",
 			message: "Registration failed",
 		});
+	} finally {
+		client.release();
 	}
 });
 
@@ -140,6 +186,7 @@ router.post("/login", loginLimiter, async (req, res) => {
 		if (!user.email_verified) {
 			return res.status(403).json({
 				status: "error",
+				code: "EMAIL_NOT_VERIFIED",
 				message: "Please verify your email before logging in",
 			});
 		}
@@ -331,7 +378,7 @@ router.post("/resend-verification", resendOtpLimiter, async (req, res) => {
 
 		// Atomic row-level lock ensures concurrent requests cannot bypass the cooldown check
 		const result = await client.query(
-			`SELECT id, email_verified, verification_otp_sent_at
+			`SELECT id, email_verified, verification_otp_hash, verification_otp_expires_at, verification_otp_attempts, verification_otp_sent_at
              FROM users
              WHERE LOWER(email) = $1
              FOR UPDATE`,
@@ -391,8 +438,36 @@ router.post("/resend-verification", resendOtpLimiter, async (req, res) => {
 
 		await client.query("COMMIT");
 
-		// Deliver email after transaction is safely committed
-		await sendVerificationOtp(cleanEmail, otp);
+		// Deliver email after transaction is safely committed; compensate if delivery fails
+		try {
+			await sendVerificationOtp(cleanEmail, otp);
+		} catch (emailErr) {
+			console.error("Resend verification email delivery failed:", redactSensitiveData(emailErr.message));
+			await pool.query(
+				`UPDATE users
+                 SET
+                    verification_otp_hash = $1,
+                    verification_otp_expires_at = $2,
+                    verification_otp_attempts = $3,
+                    verification_otp_sent_at = $4
+                 WHERE id = $5 AND verification_otp_hash = $6`,
+				[
+					user.verification_otp_hash,
+					user.verification_otp_expires_at,
+					user.verification_otp_attempts ?? 0,
+					user.verification_otp_sent_at,
+					user.id,
+					otpHash,
+				],
+			).catch((compErr) => {
+				console.error("OTP compensation failed:", redactSensitiveData(compErr.message));
+			});
+			return res.status(502).json({
+				status: "error",
+				code: "EMAIL_DELIVERY_FAILED",
+				message: "Unable to deliver verification email. Please verify email provider settings or try again later.",
+			});
+		}
 
 		return res.json({
 			status: "ok",
@@ -899,6 +974,166 @@ router.put("/profile", authenticateToken, requireActiveUser, async (req, res) =>
 			}
 		},
 	);
+
+	// =========================================================================
+	// ACCOUNT-LEVEL QUICK FILL ATTENDANCE DEFAULTS
+	// Strictly scoped to authenticated req.user.userId (ignores any client user_id).
+	// Stored separately from daily_records.
+	// =========================================================================
+	const QUICK_FILL_FIELDS = [
+		"pregnant_mothers",
+		"lactating_mothers",
+		"boys_6m_3y",
+		"girls_6m_3y",
+		"boys_3y_6y",
+		"girls_3y_6y",
+	];
+
+	function parseOptionalNonNegInt(raw) {
+		if (raw === undefined || raw === null || raw === "") {
+			return { valid: true, value: null };
+		}
+		if (typeof raw === "boolean" || typeof raw === "object") {
+			return { valid: false };
+		}
+		if (typeof raw === "string" && raw.trim() === "") {
+			return { valid: true, value: null };
+		}
+		if (typeof raw !== "number" && typeof raw !== "string") {
+			return { valid: false };
+		}
+		const num = Number(raw);
+		if (!Number.isFinite(num) || !Number.isInteger(num) || num < 0) {
+			return { valid: false };
+		}
+		return { valid: true, value: num };
+	}
+
+	router.get("/quick-fill-defaults", authenticateToken, requireActiveUser, async (req, res) => {
+		const userId = req.user.userId;
+		try {
+			const result = await pool.query(
+				`SELECT
+					pregnant_mothers,
+					lactating_mothers,
+					boys_6m_3y,
+					girls_6m_3y,
+					boys_3y_6y,
+					girls_3y_6y,
+					updated_at
+				 FROM user_quick_fill_defaults
+				 WHERE user_id = $1`,
+				[userId],
+			);
+
+			if (result.rows.length === 0) {
+				return res.json({ status: "ok", defaults: null });
+			}
+
+			return res.json({ status: "ok", defaults: result.rows[0] });
+		} catch (error) {
+			if (error && error.code === "42P01") {
+				return res.json({ status: "ok", defaults: null, migrationPending: true });
+			}
+			console.error("Load quick fill defaults failed:", redactSensitiveData(error.message));
+			return res.status(500).json({ status: "error", message: "Failed to load Quick Fill defaults" });
+		}
+	});
+
+	router.put("/quick-fill-defaults", authenticateToken, requireActiveUser, async (req, res) => {
+		const userId = req.user.userId;
+		const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+		const sanitized = {};
+		let hasAnyValue = false;
+
+		for (const field of QUICK_FILL_FIELDS) {
+			const parsed = parseOptionalNonNegInt(body[field]);
+			if (!parsed.valid) {
+				return res.status(400).json({
+					status: "error",
+					message: `${field} must be a non-negative integer or blank`,
+				});
+			}
+			sanitized[field] = parsed.value;
+			if (parsed.value !== null) {
+				hasAnyValue = true;
+			}
+		}
+
+		if (!hasAnyValue) {
+			return res.status(400).json({
+				status: "error",
+				message: "At least one attendance value is required to save Quick Fill defaults",
+			});
+		}
+
+		try {
+			const result = await pool.query(
+				`INSERT INTO user_quick_fill_defaults (
+					user_id,
+					pregnant_mothers,
+					lactating_mothers,
+					boys_6m_3y,
+					girls_6m_3y,
+					boys_3y_6y,
+					girls_3y_6y,
+					updated_at
+				)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+				ON CONFLICT (user_id) DO UPDATE SET
+					pregnant_mothers = EXCLUDED.pregnant_mothers,
+					lactating_mothers = EXCLUDED.lactating_mothers,
+					boys_6m_3y = EXCLUDED.boys_6m_3y,
+					girls_6m_3y = EXCLUDED.girls_6m_3y,
+					boys_3y_6y = EXCLUDED.boys_3y_6y,
+					girls_3y_6y = EXCLUDED.girls_3y_6y,
+					updated_at = NOW()
+				RETURNING
+					pregnant_mothers,
+					lactating_mothers,
+					boys_6m_3y,
+					girls_6m_3y,
+					boys_3y_6y,
+					girls_3y_6y,
+					updated_at`,
+				[
+					userId,
+					sanitized.pregnant_mothers,
+					sanitized.lactating_mothers,
+					sanitized.boys_6m_3y,
+					sanitized.girls_6m_3y,
+					sanitized.boys_3y_6y,
+					sanitized.girls_3y_6y,
+				],
+			);
+
+			return res.json({ status: "ok", defaults: result.rows[0] });
+		} catch (error) {
+			if (error && error.code === "42P01") {
+				return res.status(503).json({
+					status: "error",
+					code: "MIGRATION_PENDING",
+					message: "Quick Fill defaults storage is not initialized yet. Please apply migration 025.",
+				});
+			}
+			console.error("Save quick fill defaults failed:", redactSensitiveData(error.message));
+			return res.status(500).json({ status: "error", message: "Failed to save Quick Fill defaults" });
+		}
+	});
+
+	router.delete("/quick-fill-defaults", authenticateToken, requireActiveUser, async (req, res) => {
+		const userId = req.user.userId;
+		try {
+			await pool.query("DELETE FROM user_quick_fill_defaults WHERE user_id = $1", [userId]);
+			return res.json({ status: "ok", message: "Quick Fill defaults cleared" });
+		} catch (error) {
+			if (error && error.code === "42P01") {
+				return res.json({ status: "ok", message: "Quick Fill defaults cleared" });
+			}
+			console.error("Clear quick fill defaults failed:", redactSensitiveData(error.message));
+			return res.status(500).json({ status: "error", message: "Failed to clear Quick Fill defaults" });
+		}
+	});
 
 	return router;
 }
