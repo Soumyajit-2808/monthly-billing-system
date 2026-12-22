@@ -139,11 +139,12 @@ To execute migrations against the direct endpoint without permanently replacing 
 
 #### Greenfield Production Database Bootstrap & Provisioning Sequence
 
-> [!CAUTION]
-> **PRODUCTION GO-LIVE BLOCKED — Unresolved Official Documentary Rate Provenance (`8G-12C` Gate):**
-> - **Functional Readiness (Verified):** Migrations `001`–`022` (23 canonical migrations), `8G-12B` (Migration `019` transactional evidence activation and Snapshot v3 support), and `8G-14` (Migrations `020`–`022` persistent **Rates & Weights** defaults and configuration) are implemented and technically verified.
-> - **Documentary Provenance Readiness (Not Established):** The initial Form 1 weights and Form 2 rates seeded by Migration `020` are practical application defaults only and are **not** officially verified documentary evidence. Official documentary provenance for Form 1 norms and Form 2 rates has **not yet been established**. Do not deploy to production using unverified, centre-recorded, or inferred rates.
-> - **Production Go-Live Readiness (Blocked on `8G-12C`):** Although `8G-12A` (`evidence-governance.js`), `8G-12B` (Migration `019` / `evidence-activation.service.js`), and `provision-form2-rates.js` are implemented, production go-live remains **blocked** until approved official documentary rate evidence is supplied, registered, verified (`UNVERIFIED -> VERIFIED`), and activated (`8G-12C` release gate).
+> [!NOTE]
+> **Application Scope & Rates/Weights Policy:**
+> - **Practical Preparation Tool:** This application is a practical tool for preparing monthly quantities and claims for manual transcription onto physical paper forms. It does **not** certify official government claims; authorities independently verify physical paper records through their existing processes.
+> - **No Documentary-Proof Gate for Ordinary Use:** Ordinary application usage and production deployment do **not** require official documentary-proof uploads or documentary-provenance certification (`8G-12C`).
+> - **Configurable Defaults:** Migrations `001`–`024` (25 canonical migrations), including persistent **Rates & Weights** defaults (Migrations `020`–`023`) and opening-stock constraints (Migration `024`), are ready for standard deployment. Users with appropriate permissions can review and update practical defaults through **Rates & Weights** without changing existing permissions or configuration behaviour.
+> - **Optional Formal Evidence Tooling:** The `8G-12A`/`8G-12B` governance utilities (`evidence-governance.js`, Migration `019`, `provision-form2-rates.js`) remain available for optional formal verification workflows if an operator explicitly chooses to record external documentary provenance.
 
 1. **Configure and Verify the Database Environment:**
    - Provision the PostgreSQL database (e.g., Neon) and verify both `DATABASE_URL` (pooled runtime endpoint) and `DIRECT_URL` (direct unpooled DDL endpoint).
@@ -170,16 +171,18 @@ To execute migrations against the direct endpoint without permanently replacing 
    - *(PowerShell: set `$env:DATABASE_URL = $env:DIRECT_URL` before running `node backend/scripts/bootstrap-schema.js ...`.)*
 
 3. **Run the Canonical Migration Runner (`backend/src/migrate.js`):**
-   - Apply all 23 canonical migrations (`001`–`007`, `milestone7a_lifecycle_and_inventory.sql`, `008`–`022`) against the direct unpooled endpoint:
+   - Apply all 25 canonical migrations (`001`–`007`, `milestone7a_lifecycle_and_inventory.sql`, `008`–`024`) against the direct unpooled endpoint:
      ```bash
      DATABASE_URL="$DIRECT_URL" npm --prefix backend run migrate
      ```
    - This step is fail-closed: any unregistered `.sql` file (`UNAPPROVED_MIGRATION_FILE`), checksum drift, or unmet Milestone 7A preflight invariant (`FATAL_PREFLIGHT_ABORT`) aborts atomically.
    - Pre-existing `form_2_rate_batches` rows without `evidence_id` are classified as `LEGACY_UNVERIFIED`; new unlinked batches default to `UNLINKED_PROVISIONING`. Migration `019` enforces `VERIFIED` + scope-compatible evidence linkage triggers and updates `fn_submit_month()` to emit `snapshot_version: 3` when active governance pointers exist while preserving `snapshot_version: 2` when unactivated.
    - **Migration `020` (`020_persistent_rates_weights_config.sql`):** Creates `app_rate_configurations` and `app_rate_config_history`, seeds the initial persistent Form 1 weights and Form 2 rates for `ICDS_WB_CENTRE_236_STD`, provides the `SECURITY DEFINER` `fn_save_app_rate_config()` routine (used by `GET/PUT /api/rates-config` and the **Rates & Weights** UI tab with optimistic concurrency), and updates `fn_submit_month()` to read the active `app_rate_configurations` row for future submissions while preserving previously submitted/locked `calculation_snapshot` records untouched.
+   - **Migrations `023`–`024`:** Migration `023` adds persistent Group 2 rice norms (`rice_g2_mother`, `rice_g2_child`) to `app_rate_configurations`. Migration `024` adds and validates non-negative `CHECK` constraints (`opening_rice`, `opening_dal`, `opening_oil`, `opening_salt >= 0`) on `public.months` after verifying no existing negative opening-stock rows exist (negative `*_received` loan/adjustment values on `daily_records` remain unaffected).
 
-4. **Register & Verify Documentary Evidence (`backend/scripts/evidence-governance.js`) and Activate Official Rates *(Blocked Pending Official Rate Evidence — `8G-12C` Gate)*:**
-   - Register official Form 1 / Form 2 documentary circulars in `UNVERIFIED` state, then record verification (`UNVERIFIED -> VERIFIED`, enforcing separation of duties: both `verified_by_operator != registered_by_operator` and `approver_name != registered_by_operator` after case/whitespace normalization):
+4. **(Optional) Register & Verify Documentary Evidence (`backend/scripts/evidence-governance.js`) for Formal Audit Workflows:**
+   - **Not required for ordinary use or deployment.** Standard deployments use the configurable **Rates & Weights** defaults provisioned by Migrations `020`–`023`. Skip this step unless your organization explicitly wants to register external circulars and link them via the `8G-12A`/`8G-12B` governance tables.
+   - When used, this workflow registers Form 1 / Form 2 documentary circulars in `UNVERIFIED` state, then records verification (`UNVERIFIED -> VERIFIED`, enforcing separation of duties: both `verified_by_operator != registered_by_operator` and `approver_name != registered_by_operator` after case/whitespace normalization):
    - **Verification Is Not Activation:** Transitioning evidence to `VERIFIED` records attestation only and does **not** activate Form 1 norms or Form 2 rates for any schedule. `8G-12B` activation (Migration `019` and `backend/src/services/evidence-activation.service.js`) transactionally enforces `VERIFIED` status, scope compatibility, schedule applicability, and effective-date validity before activation (a foreign-key reference alone does not prove that linked evidence is verified or scope-compatible).
      - **Bash / Linux:**
        ```bash
@@ -216,7 +219,7 @@ To execute migrations against the direct endpoint without permanently replacing 
        Remove-Item Env:DATABASE_URL
        ```
    - Pass `--dry-run` first to validate the manifest, target, locks, and existing database state without committing.
-   - Independently verify all 12 rows (`mother_rate`, `child_rate`, `rate_status`, `menu_group`, `schedule_id`) against the approved official rate schedule before proceeding. *(Until this step is completed, Form 2 calculations and `fn_submit_month()` fail closed.)*
+   - Independently verify all 12 rows (`mother_rate`, `child_rate`, `rate_status`, `menu_group`, `schedule_id`) if you use `provision-form2-rates.js` to load a formal rate batch. *(Ordinary application usage relies on the configurable **Rates & Weights** defaults seeded by Migration `020`.)*
 
 5. **Bootstrap the Initial Administrator (`backend/scripts/bootstrap-admin.js`):**
    - After an initial active user account exists and zero active administrators are present, promote that user via `bootstrap-admin.js` (see **Section 9.2** for full argument and lock-ordering details):

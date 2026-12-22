@@ -1,12 +1,14 @@
 # Monthly Billing System (ICDS West Bengal)
 
-An automated billing, stock accounting, and official reporting system for Integrated Child Development Services (ICDS) Anganwadi Centres (Centre 236, Balagarh Project).
+An automated billing, stock accounting, and printable form-preparation tool for Integrated Child Development Services (ICDS) Anganwadi Centres (Centre 236, Balagarh Project).
+
+The application helps prepare monthly quantities and claims for manual transcription onto physical paper forms. It does **not** certify official government claims; authorities independently verify physical paper records through their existing processes.
 
 ---
 
 ## Features
 
-- **Authoritative Calculations:** Complete calculation engine matching physical West Bengal ICDS billing forms (Form 1 and Form 2).
+- **Calculation Engine:** Practical calculation engine structured to match West Bengal ICDS billing forms (Form 1 and Form 2), using configurable defaults in **Rates & Weights**.
   - **Form 1:** Stock and consumption register for Rice, Dal, Oil, and Salt with opening stock, receipts, and closing balances.
   - **Form 2:** Daily voucher and financial claims for Vegetables, Potato, Egg, and Chatu partitioned by Group 1, Group 2, and Sunday schedules.
 - **Dual Operating Modes:**
@@ -51,17 +53,17 @@ npm run dev
 
 ## Production Deployment
 
-For complete production instructions, environment variables, PostgreSQL provisioning, and email provider setup, see [DEPLOYMENT.md](file:///d:/Projects/monthly-billing-system/DEPLOYMENT.md).
+For complete production instructions, environment variables, PostgreSQL provisioning, and email provider setup, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ---
 
 ## Automated Tests
 
 ```bash
-# Run backend test suite (81 tests)
+# Run backend test suite
 npm --prefix backend test
 
-# Run frontend test suite (39 tests)
+# Run frontend test suite
 npm --prefix frontend test
 
 # Run frontend production build
