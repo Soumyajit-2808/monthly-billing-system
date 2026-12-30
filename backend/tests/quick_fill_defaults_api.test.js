@@ -79,7 +79,7 @@ async function startServer(pool) {
 
 test("QF-API-1: Migration 025 is registered with valid checksum and no top-level transaction control", () => {
 	const name = "025_user_quick_fill_defaults.sql";
-	assert.equal(CANONICAL_MIGRATION_SEQUENCE.at(-1), name);
+	assert.ok(CANONICAL_MIGRATION_SEQUENCE.includes(name));
 	const sql = fs.readFileSync(path.resolve(__dirname, "../migrations", name), "utf8");
 	assert.match(computeFileChecksum(sql), /^[0-9a-f]{64}$/);
 	assert.doesNotMatch(sql, /^\s*(BEGIN|COMMIT|ROLLBACK|SAVEPOINT)\s*;/im);
