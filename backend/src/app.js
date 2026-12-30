@@ -16,6 +16,7 @@ const holidaysRouter = require("./routes/holidays.routes");
 const inventoryRouter = require("./routes/inventory.routes");
 const adminRouter = require("./routes/admin.routes");
 const ratesConfigRouter = require("./routes/rates-config.routes");
+const { createDiagnosticsRouter } = require("./routes/diagnostics.routes");
 
 function buildCspDirectives(allowedOrigins) {
 	return {
@@ -82,6 +83,7 @@ function createApp(env = process.env) {
 	app.use("/api/inventory", inventoryRouter);
 	app.use("/api/admin", adminRouter);
 	app.use("/api/rates-config", ratesConfigRouter);
+	app.use("/api/diagnostics", createDiagnosticsRouter(undefined, env));
 
 	// Central error handler
 	app.use((err, req, res, _next) => {
